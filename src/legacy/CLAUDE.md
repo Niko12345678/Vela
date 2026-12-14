@@ -23,7 +23,7 @@ Sei cose da sapere prima di toccarlo:
   stato del gioco va in `passoLogico`, o il replay smette di tornare; e
   lì dentro non si leggono telecamera, zoom o finestra, che sono disegno
   (è per questo che le raffiche rinascono attorno alla barca).
-  Gli smorzamenti dentro `physics` restano espressi **per unità di
+  Gli smorzamenti della fisica (`src/sim/fisica.js`) restano espressi **per unità di
   tempo**, mai per passo: è l'errore che ha bloccato la barca sugli
   scogli, e il passo potrebbe cambiare ancora.
 - **Il ciclo si ferma da solo** quando c'è un pannello aperto (aiuto,
@@ -67,7 +67,8 @@ browser le mettono `src/data/carte.js`, `src/data/barche.js` e
 
 **Cosa sta già in `src/sim/`.** Utilità angolari (`norm`, `dv`, `angOf`,
 `clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
-`sailAback`, `polarSolve`, il caso con seme (`hashStr`, `mulberry32`,
+`sailAback`, `polarSolve`, la fisica della barca (`passo`, il corpo
+di `physics()`), il caso con seme (`hashStr`, `mulberry32`,
 `flusso`), nascita, deriva e rinascita delle raffiche (`nuovaRaffica`,
 `derivaRaffiche`). Qui ne restano gli
 involucri, che passano la barca corrente `K` o il flusso giusto: chi le

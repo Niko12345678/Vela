@@ -10,27 +10,23 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Cambiato
-- **Le raffiche rinascono attorno alla barca, non alla telecamera.** Una
-  raffica che si allontana viene sostituita da una nuova sopravvento, e
-  "si allontana" voleva dire oltre `viewRadius()+2200` dalla telecamera:
-  dipendeva da zoom e finestra. Era l'ultima cosa dentro il passo logico
-  che leggesse il disegno, e su una partita lunga bastava cambiare zoom
-  per avere un altro vento con lo stesso seme — provato: dieci minuti a
-  zoom 9 e a zoom 1,1 finivano con raffiche in posti diversi.
-  Ora il raggio è fisso, **2600 m dalla barca** (`RAFFICHE_RAGGIO`):
-  quanto valeva quella distanza su un desktop allo zoom iniziale (circa
-  2500), arrotondato in su. Su uno schermo normale il vento resta quello
-  di prima; cambia appena sui telefoni, dove le raffiche vivevano un po'
-  meno (circa 2370 m), e sugli schermi grandi a zoom largo, dove vivevano
-  di più (fino a circa 3400). Lo zoom più largo mostra un chilometro
-  attorno alla barca, poco più su uno schermo molto grande: nessuna
-  raffica sparisce sotto gli occhi. Deriva e rinascita stanno in `src/sim/raffiche.js`
-  (`derivaRaffiche`).
-  Con questo nulla dentro `passoLogico` legge più telecamera, zoom o
-  finestra: per un replay manca solo registrare i comandi.
-- **`test/raffiche.test.js`, tre collaudi.** Dieci minuti a 16×, a zoom
-  9 e a zoom 1,1, con 14 raffiche rinate: stessa barca e stesse raffiche
-  bit per bit (sul codice di prima falliva). Poi la regola del raggio — si
-  rinasce solo fuori, e sopravvento — e la deriva al 55% del vento.
+- **La fisica della barca esce da `game.js`.** Il corpo di `physics()` —
+  vele, scafo, timone, corrente, incaglio, limite della carta — sta ora in
+  `src/sim/fisica.js` come `passo(k, b, ing, dt)`, e nel gioco resta un
+  involucro che gli passa il vento e la corrente già campionati, il fondo,
+  gli avvisi, e poi tiene per sé scia e giro di boe. Era il pezzo grosso
+  del piano in `docs/refactoring.md`, e quello che serve a un fantasma o a
+  un replay veri: una seconda barca che naviga con le stesse regole senza
+  toccare `boat`, `game` o `world`. Si può già chiamare da solo, senza
+  harness né carta.
+  Nessun numero si è mosso: un'impronta di 7,1 MB (quattro barche, sei
+  scenari ciascuna, dall'incaglio allo spinnaker, dalla panne al fuori
+  carta) è identica byte per byte prima e dopo, e la golden test resta
+  verde senza toccare un valore atteso. Unica modifica di forma: dentro il
+  limite della carta una variabile locale `k` diventa `kr`, perché ora `k`
+  è la barca.
+- **`test/sim.test.js`, un collaudo in più.** Fa navigare gozzo e sloop un
+  minuto al traverso con `passo` da solo e col gioco, e pretende la stessa
+  barca bit per bit: l'involucro non deve aggiungere né togliere niente.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).
