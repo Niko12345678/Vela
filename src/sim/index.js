@@ -12,3 +12,5 @@ export * from "./polare.js";
 export * from "./caso.js";
 export * from "./raffiche.js";
 export * from "./fisica.js";
+export * from "./costa.js";
+export * from "./vento.js";

@@ -65,73 +65,12 @@ function mkIsland(pts,name){
   return {n:name||"",l:null,p:pts,x0,y0,x1,y1,hw};
 }
 
-/* Distanza con segno dalla costa: positiva a terra, negativa in mare.
-   Serve sia per l'incaglio sia per posizionare le boe.
-
-   Un'isola oltre `LAND_VISTA` dal proprio riquadro non viene nemmeno
-   guardata, e questo rende il numero **esatto solo da vicino**: sotto i
-   400 m nessuna costa può sfuggire, sopra il valore è quello dell'isola
-   che si è vista, non della più vicina in assoluto. Chi lo usa come
-   distanza vera — e non solo per dire "qui c'è terra" — deve fermarsi lì:
-   fidarsene alla larga ha già fatto passare una rotta consigliata sopra
-   uno scoglio.                                                          */
-const LAND_VISTA=400;
-function landDepth(islands,x,y){
-  let best=-1e9;
-  for(const is of islands){
-    if(x<is.x0-LAND_VISTA||x>is.x1+LAND_VISTA||
-       y<is.y0-LAND_VISTA||y>is.y1+LAND_VISTA) continue;
-    const p=is.p, n=p.length>>1;
-    let d2=1e18, inside=false;
-    for(let i=0,j=n-1;i<n;j=i++){
-      const xi=p[2*i],yi=p[2*i+1],xj=p[2*j],yj=p[2*j+1];
-      if((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) inside=!inside;
-      const dx=xj-xi, dy=yj-yi;
-      let t=((x-xi)*dx+(y-yi)*dy)/(dx*dx+dy*dy||1);
-      t=t<0?0:(t>1?1:t);
-      const ax=x-(xi+t*dx), ay=y-(yi+t*dy), dd=ax*ax+ay*ay;
-      if(dd<d2) d2=dd;
-    }
-    const v=(inside?1:-1)*Math.sqrt(d2);
-    if(v>best) best=v;
-  }
-  return best;
-}
-/* Direzione del mare aperto: gradiente della distanza dalla costa. */
-function seaward(islands,x,y,e){
-  e=e||4;
-  const gx=landDepth(islands,x+e,y)-landDepth(islands,x-e,y);
-  const gy=landDepth(islands,x,y+e)-landDepth(islands,x,y-e);
-  const L=Math.hypot(gx,gy)||1;
-  return {x:-gx/L,y:-gy/L};
-}
-
-/* Ombra di vento. Una costa alta ferma il vento per chilometri sottovento:
-   nel Ionio vero è la cosa che decide una traversata. Per poterlo calcolare
-   centinaia di volte per fotogramma approssimo ogni terra con pochi dischi,
-   e proietto da ciascuno un cono che si allarga e si esaurisce col tempo.  */
-function buildShade(islands){
-  const shade=[];
-  for(const is of islands){
-    const mn=Math.min(is.x1-is.x0,is.y1-is.y0);
-    const step=Math.max(80,mn/5);
-    let got=0;
-    for(let x=is.x0;x<=is.x1;x+=step)
-      for(let y=is.y0;y<=is.y1;y+=step){
-        const d=landDepth([is],x,y);
-        if(d>step*0.35){
-          const r=Math.min(d,step*1.5);
-          shade.push({x,y,r,L:r*6.5+420});
-          got++;
-        }
-      }
-    if(!got){                                   // isolotti: un disco solo
-      const r=Math.max(45,mn/2);
-      shade.push({x:(is.x0+is.x1)/2,y:(is.y0+is.y1)/2,r,L:r*6.5+420});
-    }
-  }
-  return shade;
-}
+/* Costa e ombra di vento stanno in src/sim/costa.js, pure: prendono le
+   isole come argomento. Qui restano i nomi di sempre. */
+const LAND_VISTA=SIM.LAND_VISTA;
+function landDepth(islands,x,y){ return SIM.landDepth(islands,x,y); }
+function seaward(islands,x,y,e){ return SIM.seaward(islands,x,y,e); }
+function buildShade(islands){ return SIM.buildShade(islands); }
 
 /* ── le correnti di marea ──
    Una corrente non è vento: non ti spinge, ti **porta**. La barca continua
@@ -375,28 +314,12 @@ let streakVis=1;   // visibilità dei tratteggi del vento
    sotto. */
 let meteoDin=false;
 let meteoFasi=[0,0];
-/* Quanto resta del vento di riferimento nel cuore della notte, e quanto
-   ne fa la brezza al culmine del pomeriggio. Sono più vicini a 1 di quanto
-   verrebbe da scrivere, e il motivo è che **si moltiplicano con le
-   raffiche**: col cursore su 7 m/s una raffica piena vale già il 45% in
-   più, e un culmine a 1,40 portava il pomeriggio a 27 nodi da un cursore
-   che ne dichiarava 13. A quel punto la barca a tutto ferro non vira più —
-   provato, 37 secondi o la panne — e chi aveva impostato «7» non capiva
-   perché. A 1,26 il peggio che può capitare sono 25 nodi, che è una brezza
-   forte ma governabile, e con una mano di terzaroli si vira in nove
-   secondi. La media della giornata resta quella del cursore. */
-const METEO_MIN=0.78;
-const METEO_MAX=1.26;
-const METEO_ROT=20*D2R;        // di quanto gira la brezza fra la notte e il pomeriggio
-const METEO_REGIME=15*D2R;     // e di quanto la fa girare il regime, in giorni
+const {METEO_MIN,METEO_MAX,METEO_ROT,METEO_REGIME}=SIM;   // il perché dei numeri è in src/sim/vento.js
 function meteoSemina(seedStr){
   const rng=mulberry32(hashStr(String(seedStr)+"|meteo"));
   meteoFasi=[rng()*TAU,rng()*TAU];
 }
-/* La brezza del momento: 0 nel cuore della notte, 1 al culmine. Sale col
-   sole a partire dalle otto e si spegne verso le dieci di sera — non è
-   astronomia, è la forma che ha una giornata di vento in Mediterraneo. */
-const meteoBrezza=h=>Math.max(0,Math.sin(Math.PI*(h-8)/14));
+const meteoBrezza=SIM.brezza;     // la forma della giornata: src/sim/vento.js
 /* Scala del tempo: tutto accelera insieme, le proporzioni restano. La
    scaletta è la stessa della tendina «Ritmo» del menù e dei tasti + e −,
    così i due comandi non si contraddicono; `0` riporta al tempo reale.
@@ -486,17 +409,8 @@ let shadeDir={x:0,y:1};     // direzione in cui soffia, aggiornata una volta per
    vezzo: è quello che rende possibile la previsione, che non è una stima
    ma la stessa formula valutata più avanti, ed è esatta. */
 function ventoAl(t){
-  let from=windDirBase+Math.sin(t*0.07)*6*D2R+Math.sin(t*0.021+1.7)*4*D2R;
-  let spd=windBase*(1+0.07*Math.sin(t*0.12+0.6));
-  if(meteoDin){
-    const h=oraHDi(t), br=meteoBrezza(h);
-    spd*=METEO_MIN+(METEO_MAX-METEO_MIN)*br;
-    // la brezza ruota col sole; il regime la porta a spasso in giorni
-    from+=METEO_ROT*Math.sin((h-14)/24*TAU)
-         +METEO_REGIME*Math.sin(t/(GIORNO*3)*TAU+meteoFasi[0])
-         +METEO_REGIME*0.55*Math.sin(t/(GIORNO*7)*TAU+meteoFasi[1]);
-  }
-  return {from:norm(from),spd};
+  return SIM.ventoDiFondo(t,windBase,windDirBase,
+    meteoDin?{ora:oraHDi(t),fasi:meteoFasi,giorno:GIORNO}:null);
 }
 let ventoT=NaN, ventoB=NaN, ventoD=NaN, ventoM=null, ventoFrom=0, ventoSpd=0;
 function ventoBase(){
@@ -505,35 +419,12 @@ function ventoBase(){
   const v=ventoAl(game.t);                 // una volta per fotogramma, non per campione
   ventoFrom=v.from; ventoSpd=v.spd;
 }
+/* Il vento in un punto: quello di fondo, più raffiche e ombra delle terre.
+   Il conto sta in src/sim/vento.js (`ventoLocale`); qui si passa quello
+   che il gioco tiene in variabili sue. */
 function windAt(x,y){
   ventoBase();
-  let from=ventoFrom, spd=ventoSpd;
-  for(const g of gusts){
-    const d=Math.hypot(x-g.x,y-g.y);
-    if(d<g.r){const k=Math.cos(d/g.r*Math.PI/2); spd*=1+g.s*k; from+=g.sh*k;}
-  }
-  if(world&&world.shade){
-    const dx0=shadeDir.x, dy0=shadeDir.y;
-    let sh=0, lift=0;
-    for(const c of world.shade){
-      const dx=x-c.x, dy=y-c.y;
-      const along=dx*dx0+dy*dy0;
-      if(along<=0||along>c.L) continue;
-      const across=Math.abs(-dx*dy0+dy*dx0);
-      const w=c.r+along*0.22;
-      if(across>w*1.35) continue;
-      if(across<w){
-        const v=(1-across/w)*(1-along/c.L);
-        if(v>sh) sh=v;
-      }else{
-        const v=(1-(across-w)/(w*0.35))*(1-along/c.L);   // ai bordi il vento accelera
-        if(v>lift) lift=v;
-      }
-    }
-    if(sh>0) spd*=1-0.80*Math.pow(sh,0.75);
-    else if(lift>0) spd*=1+0.14*lift;
-  }
-  return {from:norm(from),spd};
+  return SIM.ventoLocale(ventoFrom,ventoSpd,gusts,world&&world.shade,shadeDir,x,y);
 }
 
 /* ══════════════════ fisica ══════════════════ */

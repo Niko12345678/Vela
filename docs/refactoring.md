@@ -37,10 +37,21 @@ intrecciano col passo: uno dato a metà zittisce quelli dopo. Se un giorno
 `passo` dovrà girare per un fantasma o un replay senza parlare, basta
 passargli `avvisa: () => {}`.
 
+**Il vento è uscito anche lui.** In `src/sim/vento.js` stanno il vento
+di fondo (`ventoDiFondo`, con la meteo che arriva già tradotta in
+`{ora, fasi, giorno}` oppure `null`), la forma della giornata (`brezza`,
+le costanti `METEO_*`) e il vento in un punto (`ventoLocale`: raffiche e
+ombra). In `src/sim/costa.js` la costa: `landDepth`, `seaward` e la
+costruzione dei dischi d'ombra (`buildShade`). In `game.js` `ventoAl` e
+`windAt` sono involucri che passano vento impostato, meteo, raffiche e
+ombre della carta; la cache per fotogramma (`ventoBase`) resta lì, perché
+è stato del gioco. Impronta del vento — ombre di tre carte, profondità e
+verso del largo su una griglia, vento su 900 punti a cinque istanti col
+meteo spento e acceso, dieci minuti di navigazione — identica byte per
+byte, e anche quella della fisica.
+
 Prossimi pezzi, in ordine:
 
-- **Il vento** (`windAt`, raffiche, ombra): prima va il passo 2 qui
-  sotto, perché le raffiche usano ancora `Math.random`.
 - **Bordi e consiglio di rotta**, che sono conti sul polare: `andature`,
   `polarMemo1` e il Dijkstra possono seguire `polarSolve` quando
   smetteranno di leggere `world` direttamente.
