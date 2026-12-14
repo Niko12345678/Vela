@@ -132,3 +132,26 @@ test("la fisica gira da sola e fa la stessa barca del gioco", async () => {
   assert.ok(kn.crociera11 > kn.gozzo,
     `al traverso lo sloop deve battere il gozzo (${kn.crociera11.toFixed(2)} contro ${kn.gozzo.toFixed(2)} kn)`);
 });
+
+/* Il vento (src/sim/vento.js) e la costa (src/sim/costa.js) girano da soli:
+   le isole, le raffiche e l'ombra arrivano come argomenti. Sulla carta vera,
+   col meteo acceso, il gioco e il modulo devono dire lo stesso vento in
+   ogni punto, e la stessa ombra costruita dalle stesse isole. */
+test("vento e ombra: il gioco e src/sim dicono lo stesso vento", async () => {
+  const r = await runInGame(`
+    newWorld("vento"); meteoDin = true; game.t = 7777.5;
+    const punti = [];
+    for (let i = 0; i < 300; i++)
+      punti.push([world.start.x + (i % 20 - 10) * 400, world.start.y + ((i / 20 | 0) - 7) * 400]);
+    report({ islands: world.islands, shade: world.shade, gusts, shadeDir,
+             fondo: ventoAl(game.t), meteo: { ora: oraHDi(game.t), fasi: meteoFasi, giorno: GIORNO },
+             base: [windBase, windDirBase], punti, venti: punti.map(([x, y]) => windAt(x, y)) });
+  `);
+  assert.deepEqual(SIM.buildShade(r.islands), r.shade, "l'ombra della carta non è quella del gioco");
+  const f = SIM.ventoDiFondo(7777.5, r.base[0], r.base[1], r.meteo);
+  assert.deepEqual(f, r.fondo, "il vento di fondo non è quello del gioco");
+  const venti = r.punti.map(([x, y]) => SIM.ventoLocale(f.from, f.spd, r.gusts, r.shade, r.shadeDir, x, y));
+  assert.deepEqual(venti, r.venti, "il vento in qualche punto non è quello del gioco");
+  // e l'ombra c'è davvero: almeno un punto sottovento a una terra ha meno vento
+  assert.ok(venti.some(v => v.spd < f.spd * 0.7), "nessun punto in ombra: la prova non prova niente");
+});

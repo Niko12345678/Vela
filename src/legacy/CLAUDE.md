@@ -68,10 +68,12 @@ browser le mettono `src/data/carte.js`, `src/data/barche.js` e
 **Cosa sta già in `src/sim/`.** Utilità angolari (`norm`, `dv`, `angOf`,
 `clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
 `sailAback`, `polarSolve`, la fisica della barca (`passo`, il corpo
-di `physics()`), il caso con seme (`hashStr`, `mulberry32`,
+di `physics()`), il vento (`ventoDiFondo`, `ventoLocale`, `brezza`),
+la costa e l'ombra (`landDepth`, `seaward`, `buildShade`), il caso con seme (`hashStr`, `mulberry32`,
 `flusso`), nascita, deriva e rinascita delle raffiche (`nuovaRaffica`,
 `derivaRaffiche`). Qui ne restano gli
-involucri, che passano la barca corrente `K` o il flusso giusto: chi le
+involucri, che passano la barca corrente `K`, il flusso giusto o le
+variabili del gioco (raffiche, ombre, meteo): chi le
 chiama non cambia. Una correzione al modello va fatta **là**, non qui; e
 qualunque funzione nuova che non tocca `boat`, `game`, `world`, DOM,
 orologio o caso ha il suo posto in `src/sim/`, non in questo file.
