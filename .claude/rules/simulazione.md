@@ -21,6 +21,10 @@ paths:
   — bordi, punti di rotta, laylines — va sulla **scia**; la prua serve solo
   a scrivere una rotta bussola a chi sta al timone. Confonderli disegna
   rotte che non si possono navigare, ed è già successo.
+- In `src/sim/` la barca è sempre il **primo argomento `k`** (le costanti
+  di una voce di `src/data/barche.json`), mai una variabile globale: è
+  quello che permette di chiedere il polare di due scafi insieme. Il `K`
+  globale esiste solo in `game.js`, negli involucri.
 - `game.pilot`: 0 barra libera, 1 richiamo al centro, 2 rotta bussola,
   3 angolo del vento. È già cambiata una volta e ha rotto due test.
 - Scala geografica **1:6** (`SCALE_GEO`): le miglia mostrate sono quelle

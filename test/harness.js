@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import * as SIM from "../src/sim/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GAME = join(here, "..", "src", "legacy", "game.js");
@@ -87,6 +88,9 @@ export function runInGame(probe, { timeoutMs = 120000 } = {}) {
   // non può importarle da sé, qui gira dentro una new Function.
   const carta = `globalThis.VELA_CARTE={ionio:${readFileSync(CARTA, "utf8")}};`;
   const flotta = `globalThis.VELA_BARCHE=${readFileSync(FLOTTA, "utf8")};`;
+  // La simulazione pura è un modulo vero: la harness la importa e la
+  // passa su globalThis, come fa src/legacy/ponte-sim.js nel browser.
+  globalThis.VELA_SIM = SIM;
   const src = `${STUB}\n${carta}\n${flotta}\n${game}\n${DRIVER}\n${probe}`;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("probe scaduta")), timeoutMs);

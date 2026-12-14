@@ -10,7 +10,7 @@ italiano**: continua così.
 ## Comandi
 
 ```bash
-npm test         # 85 test, headless, ~10 s — NON serve npm install
+npm test         # 126 test, headless, ~13 s — NON serve npm install
 npm run dev      # http://localhost:5173
 npm run build    # dist/
 npm run charts   # rigenera le carte (serve Python + shapely + pyyaml)
@@ -31,8 +31,9 @@ Un test solo: `node --test --test-name-pattern "spinnaker" test/golden.test.js`
    rapporto a quella e non in numeri assoluti.
 2. **Non riscrivere `src/legacy/game.js`.** Si smonta un pezzo alla volta,
    con `npm test` verde a ogni passo: deve restare eseguibile a ogni commit.
-3. **`src/sim/`, quando esisterà, non importa nulla da `render/` né da
-   `ui/`** e resta puro: niente DOM, niente `Date`, niente `Math.random`.
+3. **`src/sim/` non importa nulla da `render/` né da `ui/`** e resta
+   puro: niente DOM, niente `Date`, niente `Math.random`. Lo verifica
+   `test/sim.test.js`.
 4. **Ogni modifica va registrata in `CHANGELOG.md`** prima del commit: una
    voce sotto `## Non rilasciato`, in italiano, che dica il perché e non
    solo il cosa. Il formato è in testa a quel file.

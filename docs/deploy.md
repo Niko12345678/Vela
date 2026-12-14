@@ -6,7 +6,9 @@ Pages sotto `/nome-repo/`. **Non scriverla a mano.**
 
 Controllo veloce dopo una build: in `dist/index.html` i riferimenti agli
 asset devono cominciare col nome del repository (`/vela/assets/…`) e non
-con `/`.
+con `/`. Per provarla in locale: `npm run preview`, poi
+`http://localhost:4173/vela/` — col nome del repository anche lì, perché
+la preview serve la build così com'è.
 
 ## Workflow
 

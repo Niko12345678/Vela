@@ -4,14 +4,12 @@
 
 "use strict";
 /* ══════════════════ utilità ══════════════════ */
-const TAU=Math.PI*2, D2R=Math.PI/180, R2D=180/Math.PI;
-const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
-const lerp=(a,b,t)=>a+(b-a)*t;
-// angolo normalizzato in [-π, π)
-function norm(a){a=(a+Math.PI)%TAU; if(a<0)a+=TAU; return a-Math.PI;}
-// convenzione bussola: 0 = Nord (su), 90 = Est (destra)
-function dv(a){return {x:Math.sin(a), y:-Math.cos(a)};}
-function angOf(x,y){return Math.atan2(x,-y);}
+/* La simulazione pura sta in src/sim/ e arriva dall'host su globalThis,
+   come carte e flotta: qui non si può importare (vedi src/legacy/CLAUDE.md).
+   Nel browser la mette src/legacy/ponte-sim.js, nei test la harness. */
+const SIM=globalThis.VELA_SIM;
+if(!SIM) throw new Error("simulazione non caricata: manca globalThis.VELA_SIM");
+const {TAU,D2R,R2D,clamp,lerp,norm,dv,angOf}=SIM;
 function hashStr(s){let h=2166136261>>>0;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 
@@ -535,87 +533,15 @@ function windAt(x,y){
 }
 
 /* ══════════════════ fisica ══════════════════ */
-/* Modello aerodinamico di una vela: identico per randa e fiocco, ma il fiocco
-   ha un "solco" più stretto (stalla e fileggia prima), come un genoa vero. */
-function sailAero(beta,trim,narrow){
-  const alpha=Math.abs(beta)-trim;
-  const c=aeroC(alpha,narrow);
-  return {alpha,CL:c.CL,CD:c.CD,luff:c.luff};
-}
-
-/* Coefficienti di una vela in funzione dell'angolo d'attacco. */
-function aeroC(alpha,narrow){
-  if(alpha<=0) return {CL:0,CD:K.CD0*0.5,luff:0};
-  const a=Math.min(alpha,Math.PI/2), stall=(narrow?25:30)*D2R;   // oltre i 90° è una lastra piatta
-  let CL=K.CLmax*Math.sin(2*a);
-  if(a>stall) CL*=Math.max(narrow?0.36:0.5,1-(a-stall)/((narrow?105:150)*D2R));
-  let CD=K.CD0+K.CDmax*(1-Math.cos(2*a))/2;
-  const luff=clamp(a/((narrow?9:7)*D2R),0,1);
-  return {CL:CL*luff, CD:K.CD0+(CD-K.CD0)*luff, luff};
-}
-
-/* Spinta in avanti data dalla vela: CL·sin(beta) − CD·cos(beta).
-   Cercando il massimo si scopre che l'angolo d'attacco migliore NON è fisso:
-   vale ~27° di bolina e cresce fino a 90° in poppa, cioè la vela va tenuta
-   via via più perpendicolare al vento man mano che si poggia.            */
-function bestTrim(beta,maxT,narrow){
-  const ab=Math.abs(beta), sb=Math.sin(ab), cb=Math.cos(ab), STEP=1.5*D2R;
-  let best=-1e9, opt=0;
-  for(let t=0;t<=maxT+1e-9;t+=STEP){
-    const c=aeroC(ab-t,narrow), d=c.CL*sb-c.CD*cb;
-    if(d>best){best=d;opt=t;}
-  }
-  const thr=best-Math.abs(best)*0.03;          // finestra al 97% della spinta
-  let lo=maxT, hi=0;
-  for(let t=0;t<=maxT+1e-9;t+=STEP){
-    const c=aeroC(ab-t,narrow);
-    if(c.CL*sb-c.CD*cb>=thr){if(t<lo)lo=t;if(t>hi)hi=t;}
-  }
-  if(hi<lo){lo=opt;hi=opt;}
-  return {opt,lo,hi,maxT};
-}
-/* Polare teorico della barca: risolve l'equilibrio fra spinta velica e
-   resistenza dello scafo senza far girare la simulazione. Serve come
-   metro di paragone per il polare personale del giornale di bordo.
-
-   Restituisce due cose, e tenerle distinte è tutto il punto: la velocità
-   sull'acqua e lo **scarroccio**, cioè di quanto la scia esce di lato
-   rispetto alla prua. La barca non va dove ha la prua: la deriva regge la
-   forza laterale delle vele solo scivolando un po', e alle andature
-   strette quello scarto vale una decina di gradi. Chi disegna una rotta
-   deve usare la scia; la prua serve solo a chi sta alla barra.        */
-function polarSolve(twaDeg,wind){
-  const twa=Math.abs(twaDeg)*D2R;
-  let vf=1.5, vl=0;
-  for(let it=0;it<50;it++){
-    const fx=wind*Math.cos(twa)+vf, fy=wind*Math.sin(twa)+vl;   // da dove viene, assi barca
-    const As=Math.hypot(fx,fy);
-    const beta=Math.atan2(fy,fx), ab=Math.abs(beta), sg=beta>=0?1:-1;
-    const wm=bestTrim(beta,90*D2R,false), wj=bestTrim(beta,80*D2R,true);
-    const cm=aeroC(ab-wm.opt,false), cj=aeroC(ab-wj.opt,true);
-    let je=ab<105*D2R?1:lerp(1,0.34,clamp((ab-105*D2R)/(70*D2R),0,1));
-    if(ab>145*D2R&&wj.opt>62*D2R) je=0.95;                          // fiocco a farfalla
-    const q=As*As;
-    const drv=c=>c.CL*Math.sin(ab)-c.CD*Math.cos(ab);
-    const lat=c=>c.CL*Math.cos(ab)+c.CD*Math.sin(ab);
-    let Ff=q*(K.SAIL_MAIN*drv(cm)+K.SAIL_JIB*je*drv(cj));
-    let Fl=-sg*q*(K.SAIL_MAIN*lat(cm)+K.SAIL_JIB*je*lat(cj));
-    const spill=1-0.35*Math.pow(clamp(Math.abs(Fl)/K.STIFF,0,1),2);   // sbandamento che sfoga
-    Ff*=spill; Fl*=spill;
-    let lo=0,hi=9;
-    for(let k=0;k<34;k++){
-      const m=(lo+hi)/2, x=Math.pow(m/K.VHULL,12), wv=1+K.WAVE*x/(1+x);
-      if(K.HULL_F*m*m*wv+K.LIN_F*m<Ff) lo=m; else hi=m;
-    }
-    let l2=0,h2=4, aF=Math.abs(Fl);
-    for(let k=0;k<28;k++){const m=(l2+h2)/2; if(K.HULL_L*m*m+K.LIN_L*m<aF) l2=m; else h2=m;}
-    vf+=((lo+hi)/2-vf)*0.5;
-    vl+=(Math.sign(Fl)*(l2+h2)/2-vl)*0.5;                          // scarroccio
-  }
-  const v=Math.hypot(vf,vl);
-  return {v:Math.max(0,v),
-          sco:vf>1e-6?Math.abs(Math.atan2(vl,vf)):0};   // sempre sottovento, quindi in valore assoluto
-}
+/* L'aerodinamica delle vele e il polare stanno in src/sim/vele.js e
+   src/sim/polare.js, dove prendono la barca come argomento. Qui restano
+   con i loro nomi di sempre, legati alla barca corrente `K`: chi le chiama
+   — fisica, strumenti, bordi, consiglio, collaudi — non si accorge di
+   niente. Guarda là per il modello e i commenti. */
+function aeroC(alpha,narrow){ return SIM.aeroC(K,alpha,narrow); }
+function sailAero(beta,trim,narrow){ return SIM.sailAero(K,beta,trim,narrow); }
+function bestTrim(beta,maxT,narrow){ return SIM.bestTrim(K,beta,maxT,narrow); }
+function polarSolve(twaDeg,wind){ return SIM.polarSolve(K,twaDeg,wind); }
 function polarSpeed(twaDeg,wind){ return polarSolve(twaDeg,wind).v; }
 
 function trimWindows(){
@@ -623,28 +549,8 @@ function trimWindows(){
   boat.wJ=bestTrim(boat.beta,boat.spi?90*D2R:80*D2R,true);
 }
 
-/* Stato di regolazione di una vela. Tiene conto dei limiti della scotta:
-   se sei già tutto lascato e il vento è in poppa non c'è nulla da correggere,
-   la spinta per resistenza è il massimo ottenibile a quell'andatura.        */
-function trimState(beta,trim,W,aback){
-  if(aback) return "collo";
-  const ab=Math.abs(beta), a=ab-trim, m=2*D2R;
-  if(trim<=0.6*D2R && ab<22*D2R) return "stretta";     // prua troppo al vento: la scotta non basta
-  if(a<7*D2R)          return "fileggia";              // vela che sbatte
-  if(trim>W.hi+m)      return "lasca";                 // oltre la finestra: poca spinta
-  if(trim<W.lo-m)      return trim<W.lo-14*D2R?"stallo":"cazzata";
-  if(W.hi>=W.maxT-1*D2R && trim>=W.maxT-1*D2R) return "aperta";
-  return "ottima";
-}
-
-/* Vela messa a collo: tenuta dal lato sopravvento. L'angolo d'attacco
-   diventa |beta| + angolo di scotta, quindi tanta resistenza: spinge la
-   prua sottovento e la barca all'indietro. È il modo di uscire dalla panne. */
-function sailAback(beta,trim){
-  const a=Math.min(Math.abs(beta)+trim,Math.PI/2);
-  return {alpha:a, CL:K.CLmax*Math.sin(2*a)*0.85,
-          CD:K.CD0+K.CDmax*(1-Math.cos(2*a))/2, luff:1, aback:true};
-}
+const trimState=SIM.trimState;   // non dipende dalla barca
+function sailAback(beta,trim){ return SIM.sailAback(K,beta,trim); }
 
 function physics(dt){
   const w=windAt(boat.x,boat.y);
