@@ -2,7 +2,7 @@
 
 Il gioco è quasi tutto in `src/legacy/game.js`. In ordine di convenienza:
 
-## 1. `src/sim/` — cominciato
+## 1. `src/sim/` — fatto
 
 Fatto il primo pezzo: le funzioni che in `game.js` erano già pure stanno
 in `src/sim/` — utilità angolari in `matematica.js`, `aeroC`, `sailAero`,
@@ -50,11 +50,30 @@ verso del largo su una griglia, vento su 900 punti a cinque istanti col
 meteo spento e acceso, dieci minuti di navigazione — identica byte per
 byte, e anche quella della fisica.
 
-Prossimi pezzi, in ordine:
+**Bordi e consiglio di rotta sono usciti.** In `src/sim/bordi.js` il
+polare memorizzato di una barca (`polareMemo(k, id, memorie)`: `memo1`,
+`v`, `twa`, `prua`, `scia`, `vmgMax`, `andature`), `bordoSullaTerra` e
+`bordiPer`; in `src/sim/consiglio.js` tutta la catena del consiglio,
+dalla griglia al Dijkstra al bordeggio, con un `amb` come primo argomento
+(polare, isole, vento medio, corrente, cronometro). In `game.js` restano
+involucri con i nomi di sempre e `consigliaRotta`, che spegne le raffiche
+e orienta l'ombra prima di chiamare il modulo. Impronta del consiglio —
+tre barche, andature, velocità utile, 150 piani di bordi, otto
+traversate col meteo spento e acceso, la rotta applicata — identica byte
+per byte, e quelle di vento e fisica pure.
 
-- **Bordi e consiglio di rotta**, che sono conti sul polare: `andature`,
-  `polarMemo1` e il Dijkstra possono seguire `polarSolve` quando
-  smetteranno di leggere `world` direttamente.
+Una cosa scoperta strada facendo, **lasciata com'era di proposito**: la
+memoria del polare non è trasparente. Tiene il risultato del primo vento
+caduto in un mezzo m/s, non del mezzo m/s tondo, quindi i numeri del
+consiglio dipendono un poco da chi ha chiesto prima e da quando la
+memoria si è svuotata. Separare le memorie per barca spostava
+`tDiretta` di mezzo secondo su una traversata: per questo il gioco le
+passa condivise. Renderla trasparente è un cambio di comportamento, da
+fare in un commit suo.
+
+Con questo `src/sim/` contiene tutto quello che decide come va la barca e
+dove conviene andare. Quello che resta in `game.js` è stato del gioco
+(`boat`, `game`, `world`, carriera, giornale), interfaccia e disegno.
 
 ## 2. Passo fisso e PRNG seminato — fatti tutti e due
 

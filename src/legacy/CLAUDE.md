@@ -69,7 +69,9 @@ browser le mettono `src/data/carte.js`, `src/data/barche.js` e
 `clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
 `sailAback`, `polarSolve`, la fisica della barca (`passo`, il corpo
 di `physics()`), il vento (`ventoDiFondo`, `ventoLocale`, `brezza`),
-la costa e l'ombra (`landDepth`, `seaward`, `buildShade`), il caso con seme (`hashStr`, `mulberry32`,
+la costa e l'ombra (`landDepth`, `seaward`, `buildShade`), il polare
+memorizzato e i bordi (`polareMemo`, `bordiPer`), il consiglio di rotta
+(`consigliaRotta` e la sua catena), il caso con seme (`hashStr`, `mulberry32`,
 `flusso`), nascita, deriva e rinascita delle raffiche (`nuovaRaffica`,
 `derivaRaffiche`). Qui ne restano gli
 involucri, che passano la barca corrente `K`, il flusso giusto o le

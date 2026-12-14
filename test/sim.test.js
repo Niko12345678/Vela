@@ -155,3 +155,32 @@ test("vento e ombra: il gioco e src/sim dicono lo stesso vento", async () => {
   // e l'ombra c'è davvero: almeno un punto sottovento a una terra ha meno vento
   assert.ok(venti.some(v => v.spd < f.spd * 0.7), "nessun punto in ombra: la prova non prova niente");
 });
+
+/* Bordi e consiglio di rotta (src/sim/bordi.js, src/sim/consiglio.js)
+   girano da soli: la barca arriva come polare memorizzato, la carta come
+   isole, vento e corrente come funzioni. */
+test("bordi e consiglio girano da soli, e il gioco dice le stesse andature", async () => {
+  const r = await runInGame(`
+    const out = {};
+    for (const id of ["gozzo", "cutter15"]) { setBarca(id); out[id] = andature(7); }
+    report(out);
+  `);
+  for (const id of ["gozzo", "cutter15"]) {
+    const P = SIM.polareMemo(FLOTTA.barche[id].k);
+    assert.deepEqual(P.andature(7), r[id], `la barca ${id} ha andature diverse nel gioco e in src/sim`);
+  }
+  // un'isola quadrata fra partenza e arrivo, vento da nord: il consiglio la
+  // gira, e ogni tratta che propone sta in acqua
+  const lato = 600, p = [-lato, -lato, lato, -lato, lato, lato, -lato, lato];
+  const isola = { n: "", l: null, p, x0: -lato, y0: -lato, x1: lato, y1: lato, hw: 60 };
+  const amb = { P: SIM.polareMemo(FLOTTA.barche.crociera11.k), isole: [isola],
+                vento: () => ({ from: 0, spd: 7 }), corrente: () => ({ x: 0, y: 0 }), t0: 0 };
+  const c = SIM.consigliaRotta(amb, -3000, 0, 3000, 0);
+  assert.ok(c && c.punti.length >= 2, "attorno a un'isola serve almeno un punto in più dell'arrivo");
+  let da = c.da;
+  for (const q of c.punti) {
+    assert.ok(SIM.consMareLibero(amb, da, q, false, false), "una tratta del consiglio passa sull'isola");
+    da = q;
+  }
+  assert.ok(c.totale > 6000, "girare l'isola deve costare più della linea dritta");
+});

@@ -14,3 +14,5 @@ export * from "./raffiche.js";
 export * from "./fisica.js";
 export * from "./costa.js";
 export * from "./vento.js";
+export * from "./bordi.js";
+export * from "./consiglio.js";
