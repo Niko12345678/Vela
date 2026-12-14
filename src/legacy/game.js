@@ -1169,16 +1169,16 @@ function manopolaDisegna(m){
   const v=m.leggi(), corsa=m.corsa(), W=m.finestra(), st=m.stato();
   const u=corsa>0?clamp(v/corsa,0,1):0;
   const spenta=st==="avvolto"||st==="collo"||st==="sventato";
-  const firma=[lato,DPR,m.nome(),u.toFixed(5),st,game.auto?1:0,m.presa?1:0,
+  const firma=[lato,DPR_PICCOLI,m.nome(),u.toFixed(5),st,game.auto?1:0,m.presa?1:0,
                W?(W.lo+","+W.hi+","+W.opt+","+W.maxT):""].join("|");
   if(firma===m.firma)return;
   m.firma=firma;
-  if(el.width!==Math.round(lato*DPR)){
-    el.width=Math.round(lato*DPR);el.height=Math.round(lato*DPR);
+  if(el.width!==Math.round(lato*DPR_PICCOLI)){
+    el.width=Math.round(lato*DPR_PICCOLI);el.height=Math.round(lato*DPR_PICCOLI);
     el.style.width=lato+"px";el.style.height=lato+"px";
   }
   const g=el.getContext("2d");
-  g.setTransform(DPR,0,0,DPR,0,0);
+  g.setTransform(DPR_PICCOLI,0,0,DPR_PICCOLI,0,0);
   g.clearRect(0,0,lato,lato);
   const cx=lato/2, cy=lato/2, R=lato/2-1;
   const A=q=>(MANO_A0+MANO_ARC*clamp(q,0,1))*D2R;
@@ -1359,11 +1359,27 @@ cv.addEventListener("pointerup",cartaSu);
 cv.addEventListener("pointercancel",cartaSu);
 cv.addEventListener("pointerleave",e=>{tocchi.delete(e.pointerId);if(tocchi.size<2)pizzico=null;
   chart.drag=null;cliccoCarta=null;chart.mx=0;});
-let VW=0,VH=0,DPR=1;
+/* Quanti pixel veri ha il canvas. Il disegno costa in proporzione ai
+   pixel da riempire, non a quello che c'è sopra: su uno schermo 4K —
+   3840×2160, sia a scala 100% sia a 150% o 200% — sono 8,3 milioni per
+   fotogramma, il triplo di un 1440p, e lì il gioco non teneva i 60
+   fotogrammi (misurato: 35 a 2560×1440 con densità 2, contro 60 a
+   1920×1080). Oltre `CANVAS_PIXEL` si rinuncia alla densità alta e si
+   disegna a una risoluzione più bassa, che il browser allarga: l'immagine
+   è appena più morbida.
+   Mai sotto un pixel per pixel CSS, però: provato, un canvas più piccolo
+   della finestra che il browser deve allargare costa *più* di uno grande
+   quanto lei (4K a scala 100%: 55 fotogrammi così, 28 rimpicciolito).
+   Quindi il tetto morde solo sugli schermi ad alta densità — un 4K a 150%
+   o 200%, un portatile a 200% — e passa da 38–45 a 60 fotogrammi; sugli
+   altri non cambia niente. */
+const CANVAS_PIXEL=2560*1440;
+let VW=0,VH=0,DPR=1,DPR_PICCOLI=1;   // i canvas piccoli (le rotelle) costano poco: restano nitidi
 function resize(){
-  DPR=Math.min(devicePixelRatio||1,2);
   VW=innerWidth;VH=innerHeight;
-  cv.width=VW*DPR;cv.height=VH*DPR;cv.style.width=VW+"px";cv.style.height=VH+"px";
+  DPR_PICCOLI=Math.min(devicePixelRatio||1,2);
+  DPR=Math.min(DPR_PICCOLI,Math.max(1,Math.sqrt(CANVAS_PIXEL/Math.max(1,VW*VH))));
+  cv.width=Math.round(VW*DPR);cv.height=Math.round(VH*DPR);cv.style.width=VW+"px";cv.style.height=VH+"px";
 }
 addEventListener("resize",resize);resize();
 
