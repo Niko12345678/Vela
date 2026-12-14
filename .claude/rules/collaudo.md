@@ -43,5 +43,11 @@ Tre modi di far avanzare il tempo, da tenere distinti:
   `autopilot(1/60)` e `game.t += 1/60` a mano: replica il sottopasso del
   ciclo reale quando serve controllo fine.
 
+L'orologio finto parte da `performance.now()` vero, e il gioco prende
+`last` al caricamento: il primo fotogramma dura quanto il tempo reale
+passato prima della sonda. Un collaudo che pretende l'identità fra due
+partite deve azzerarli tutti e due (`__now = 0; last = 0;`), come fa
+`test/seme.test.js`.
+
 Quasi tutti i test si costruiscono un `world` finto invece di caricare la
 carta, con una boa a `1e9` per tenerla fuori dai piedi.

@@ -32,12 +32,34 @@ Prossimi pezzi, in ordine:
   `polarMemo1` e il Dijkstra possono seguire `polarSolve` quando
   smetteranno di leggere `world` direttamente.
 
-## 2. Passo fisso e PRNG seminato
+## 2. Passo fisso e PRNG seminato — fatto il seme
 
-Accumulatore a 60 Hz logici. `game.js` ha già `mulberry32` e `hashStr` —
-pure, da spostare in `src/sim/` con questo passo — ma
-il mondo procedurale usa ancora `Math.random()` in `newGust` e
-`spawnStreak`. Un replay diventa seme + log degli input, e il fantasma una
+**Il seme è fatto.** `hashStr`, `mulberry32` e `flusso(seme, canale)`
+stanno in `src/sim/caso.js`; raffiche e tratteggi pescano da due flussi
+del seme della carta, separati perché i tratteggi — grafica, quanti ne
+chiede la finestra — non possano cambiare il vento. La nascita di una
+raffica è in `src/sim/raffiche.js`. L'unico `Math.random` rimasto è
+`semeCasuale()`, che pesca la parola quando il campo è vuoto: è il caso
+vero, e tutto il resto discende da lei. `test/seme.test.js` rifà un
+minuto di navigazione due volte e pretende l'identità fino all'ultima
+cifra.
+
+**Restano due cose prima di un replay vero**, e il collaudo le aggira
+apposta invece di nasconderle:
+
+- **Il passo fisso.** `frame(now)` usa il `dt` dell'orologio vero, quindi
+  la stessa partita su due computer, o su uno solo con un fotogramma
+  perso, si separa. Serve un accumulatore a passo logico costante; va
+  fatto con la golden test sotto gli occhi, perché cambia quante volte e
+  con quale passo gira `physics()`.
+- **Le raffiche rinascono attorno alla telecamera**, non attorno alla
+  barca: `updateWind` ne ricrea una quando esce da `viewRadius()+2200`,
+  che dipende da zoom e dimensioni della finestra. Con un browser più
+  grande le raffiche vivono più a lungo, e la sequenza del vento cambia.
+  Va legato a una distanza fissa dalla barca, che è un piccolo cambio di
+  gioco e merita il suo commit.
+
+Fatte queste due, un replay è seme + log dei comandi, e il fantasma una
 rigiocata vera invece di un'interpolazione di posizioni.
 
 ## 3. HUD in DOM

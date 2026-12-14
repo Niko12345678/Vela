@@ -4,12 +4,12 @@
 costanti `K` → mondo (`mkIsland`, `landDepth`, `buildShade`, `genWorld`) →
 stato (`boat`, `game`, vento) → fisica (`trimWindows`, `physics`,
 `autopilot`, più gli involucri di `src/sim/`) → tratteggi del vento →
-input → comandi a dito → disegno → strumenti → interfaccia → rotta pianificata → pianificazione dei bordi →
-consiglio di rotta → carta nautica → giornale di bordo → carriera →
-salvataggio portatile → ripresa della sessione → interfaccia della
-carriera → tutorial → ciclo.
+input → comandi a dito → disegno → strumenti → interfaccia → rotta
+pianificata → pianificazione dei bordi → consiglio di rotta → carta
+nautica → giornale di bordo → carriera → salvataggio portatile → ripresa
+della sessione → interfaccia della carriera → tutorial → ciclo.
 
-Cinque cose da sapere prima di toccarlo:
+Sei cose da sapere prima di toccarlo:
 
 - **`frame(now)`**, in fondo al file, è l'unico punto in cui il tempo
   avanza. `dt` è ritagliato in `[0, 0.05]` (il commento sul negativo è la
@@ -28,6 +28,12 @@ Cinque cose da sapere prima di toccarlo:
   `polarMemo1` / `andature`, che tengono i risultati per barca e vento
   arrotondato: chiamarla dritta dentro il disegno vuol dire un fotogramma
   da mezzo secondo.
+- **Niente `Math.random`.** Raffiche e tratteggi pescano da due flussi
+  del seme della carta (`rngRaffiche`, `rngTratti`), ripiantati da
+  `newWorld`; meteo, marea e incarichi fanno lo stesso con `flusso` o
+  `mulberry32`. Qualcosa di nuovo che ha bisogno del caso si prende **un
+  canale suo** — pescare da un flusso altrui sposta tutto quello che viene
+  dopo. L'unica eccezione è `semeCasuale()`.
 - **Il salvataggio è a strati** (`store`): archivio degli artefatti se
   esiste, altrimenti `localStorage`, altrimenti memoria di sessione.
   Nessuno dei tre è garantito: non dare per scontato che `LOG` o `CARRIERA`
@@ -52,8 +58,9 @@ browser le mettono `src/data/carte.js`, `src/data/barche.js` e
 
 **Cosa sta già in `src/sim/`.** Utilità angolari (`norm`, `dv`, `angOf`,
 `clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
-`sailAback`, `polarSolve`. Qui ne restano gli involucri, che passano la
-barca corrente `K`: chi le chiama non cambia. Una correzione al modello va
-fatta **là**, non qui; e qualunque funzione nuova che non tocca `boat`,
-`game`, `world`, DOM, orologio o caso ha il suo posto in `src/sim/`, non
-in questo file.
+`sailAback`, `polarSolve`, il caso con seme (`hashStr`, `mulberry32`,
+`flusso`) e la nascita di una raffica (`nuovaRaffica`). Qui ne restano gli
+involucri, che passano la barca corrente `K` o il flusso giusto: chi le
+chiama non cambia. Una correzione al modello va fatta **là**, non qui; e
+qualunque funzione nuova che non tocca `boat`, `game`, `world`, DOM,
+orologio o caso ha il suo posto in `src/sim/`, non in questo file.

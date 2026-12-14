@@ -9,9 +9,7 @@
    Nel browser la mette src/legacy/ponte-sim.js, nei test la harness. */
 const SIM=globalThis.VELA_SIM;
 if(!SIM) throw new Error("simulazione non caricata: manca globalThis.VELA_SIM");
-const {TAU,D2R,R2D,clamp,lerp,norm,dv,angOf}=SIM;
-function hashStr(s){let h=2166136261>>>0;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
-function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const {TAU,D2R,R2D,clamp,lerp,norm,dv,angOf,hashStr,mulberry32,flusso}=SIM;
 
 /* ══════════════════ costanti fisiche ══════════════════ */
 /* `K` sono i parametri di UNA barca, e si scambiano con setBarca(): la
@@ -345,6 +343,12 @@ for(const [k] of HUD_VOCI) hud[k]=true;
 const mini={z:1};
 const MINI_LATO=168, MINI_ZMAX=12;
 let windBase=7, windDirBase=200*D2R, gusts=[], streaks=[];
+/* Il caso delle raffiche e quello dei tratteggi: due flussi col seme della
+   carta, ripiantati da newWorld. Separati apposta — i tratteggi sono
+   grafica e ne nascono tanti quanti ne chiede la finestra; se pescassero
+   dallo stesso flusso delle raffiche, allargare il browser cambierebbe il
+   vento. Vedi src/sim/caso.js. */
+let rngRaffiche=flusso("","raffiche"), rngTratti=flusso("","tratteggi");
 let assist=0.55;   // 0.55 = mare facile, 1 = pieno
 let streakVis=1;   // visibilità dei tratteggi del vento
 
@@ -429,6 +433,8 @@ function resetBoat(){
    Di default non ne fissiamo una — se ne pesca una a caso e la si scrive
    nel campo, così la prima mappa casuale non è sempre quella e chi vuole
    ritrovarla ha comunque sotto gli occhi la parola da riusare. */
+/* È l'unico Math.random rimasto che decide qualcosa, ed è giusto così:
+   pescare una parola nuova **è** il caso, tutto il resto discende da lei. */
 function semeCasuale(){ return Math.random().toString(36).slice(2,8); }
 function semeCorrente(){
   const el=document.getElementById("seed");
@@ -448,16 +454,14 @@ function newWorld(seedStr){
   MARK_R=clamp(world.size/130,45,150);
   pianoAzzera(true);                    // altra carta, altri punti: la rotta vecchia non vuol dire niente
   fillPorts();
+  rngRaffiche=flusso(seedStr,"raffiche"); rngTratti=flusso(seedStr,"tratteggi");
   gusts=[];for(let i=0;i<14;i++)gusts.push(newGust(true));
   cam.x=boat.x;cam.y=boat.y;streaks=[];for(let i=0;i<160;i++)streaks.push(spawnStreak(true));
   resetBoat();
   carrieraVerificaCarta();          // altri porti: un incarico può non avere più un dove
 }
 function newGust(anywhere){
-  const d=dv(windDirBase+Math.PI);
-  const cx=anywhere?boat.x+(Math.random()-.5)*2600:boat.x-d.x*1600+(Math.random()-.5)*1800;
-  const cy=anywhere?boat.y+(Math.random()-.5)*2600:boat.y-d.y*1600+(Math.random()-.5)*1800;
-  return {x:cx,y:cy,r:180+Math.random()*380,s:(0.14+Math.random()*0.32)*(0.5+assist*0.5),sh:(Math.random()-.5)*14*D2R*(0.5+assist*0.5),life:0};
+  return SIM.nuovaRaffica(rngRaffiche,boat.x,boat.y,windDirBase,assist,anywhere);
 }
 function say(t){game.msg=t;game.msgT=3.2;}
 
@@ -923,13 +927,13 @@ function spawnStreak(anywhere){
   const R=viewRadius(), d=dv(windDirBase+Math.PI), n=dv(windDirBase+Math.PI/2);
   let x,y;
   if(anywhere){
-    const a=Math.random()*TAU, r=Math.sqrt(Math.random())*R;
+    const a=rngTratti()*TAU, r=Math.sqrt(rngTratti())*R;
     x=cam.x+Math.cos(a)*r; y=cam.y+Math.sin(a)*r;
   }else{                                   // rientra dal bordo sopravvento
-    const u=(Math.random()*2-1)*R*1.15;
+    const u=(rngTratti()*2-1)*R*1.15;
     x=cam.x-d.x*R+n.x*u; y=cam.y-d.y*R+n.y*u;
   }
-  return {x,y,dx:d.x,dy:d.y,len:20,b:0,spd:windBase,ph:Math.random()};
+  return {x,y,dx:d.x,dy:d.y,len:20,b:0,spd:windBase,ph:rngTratti()};
 }
 function updateWind(dt){
   shadeDir=dv(windDirBase+Math.PI);
