@@ -14,7 +14,7 @@ incollare, o come file `.vela`: il gioco non ha né server né account.
 
 ```bash
 npm test           # golden test headless: gira senza browser e senza install
-npm install        # solo per dev e build: l'unica dipendenza è vite
+npm install        # solo per dev e build: l'unica dipendenza è vite (Node ≥ 22.12)
 npm run dev        # sviluppo su http://localhost:5173
 npm run build      # build statica in dist/
 npm run charts     # rigenera le carte dai dati geografici (serve Python)
@@ -26,7 +26,7 @@ npm run charts     # rigenera le carte dai dati geografici (serve Python)
 index.html                 markup e stile
 src/main.js                punto d'ingresso
 src/legacy/game.js         il gioco, ancora tutto in un pezzo
-src/data/                  carte generate (committate)
+src/data/                  carte generate (committate) e flotta (barche.json)
 test/harness.js            fa girare il gioco vero in Node, con canvas finto
 test/golden.test.js        i numeri che definiscono "questa barca"
 tools/build-charts/        da configurazione YAML a carta di gioco

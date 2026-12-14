@@ -1,14 +1,14 @@
 # `game.js` — il gioco ancora in un pezzo solo
 
-~3700 righe, sezioni separate da righe `══════`, nell'ordine: utilità →
+~5300 righe, sezioni separate da righe `══════`, nell'ordine: utilità →
 costanti `K` → mondo (`mkIsland`, `landDepth`, `buildShade`, `genWorld`) →
 stato (`boat`, `game`, vento) → fisica
 (`sailAero`, `aeroC`, `bestTrim`, `polarSolve`, `trimWindows`, `physics`,
-`autopilot`) → tratteggi del vento → input → disegno → strumenti →
-interfaccia → rotta pianificata → pianificazione dei bordi → consiglio di
-rotta → carta nautica → giornale di bordo →
-carriera → salvataggio portatile → ripresa della sessione →
-interfaccia della carriera → tutorial → ciclo.
+`autopilot`) → tratteggi del vento → input → comandi a dito → disegno →
+strumenti → interfaccia → rotta pianificata → pianificazione dei bordi →
+consiglio di rotta → carta nautica → giornale di bordo → carriera →
+salvataggio portatile → ripresa della sessione → interfaccia della
+carriera → tutorial → ciclo.
 
 Cinque cose da sapere prima di toccarlo:
 
@@ -45,7 +45,7 @@ Cinque cose da sapere prima di toccarlo:
 
 **Niente `import` qui dentro.** La harness esegue questo file dentro una
 `new Function`, dove una dichiarazione `import` è un errore di sintassi:
-tutti e 8 i test diventerebbero rossi in un colpo. Quello che serve da
+tutti i file di test diventerebbero rossi in un colpo. Quello che serve da
 fuori lo passa l'host su `globalThis` — è così che arriva la carta
 (`IONIO`, da `src/data/carte.js` o dalla harness). Vedi
 `docs/refactoring.md`: sciogliere questo nodo è il primo passo verso
