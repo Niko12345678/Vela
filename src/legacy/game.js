@@ -556,190 +556,21 @@ function trimWindows(){
 const trimState=SIM.trimState;   // non dipende dalla barca
 function sailAback(beta,trim){ return SIM.sailAback(K,beta,trim); }
 
+/* La fisica della barca sta in src/sim/fisica.js (`passo`): vele, scafo,
+   timone, corrente, incaglio, limite della carta. Qui le si passa quello
+   che sta fuori dalla barca — il vento e la corrente dove si trova, il
+   fondo, gli avvisi — e restano le due cose che sono del gioco e non della
+   barca: la scia che si disegna e il percorso fra le boe. */
 function physics(dt){
-  const w=windAt(boat.x,boat.y);
-  const wv=dv(w.from+Math.PI);
-  const Ax=wv.x*w.spd-boat.vx, Ay=wv.y*w.spd-boat.vy;     // vento apparente (verso cui soffia)
-  const As=Math.hypot(Ax,Ay);
-  const flow=angOf(Ax,Ay);
-  const beta=norm(norm(flow+Math.PI)-boat.h);             // angolo vento apparente / prua
-  const sgn=beta>=0?1:-1, ab=Math.abs(beta);
-  boat.beta=beta;
-  if(game.auto){
-    boat.trim=boat.wM.opt;
-    if(!boat.jibBack) boat.jib=boat.wJ.opt;
-  }
-
-  const m=sailAero(beta,boat.trim,false);
-  const jibUp=boat.spi||!boat.jibFurled;
-  const backed=boat.jibBack&&jibUp&&!boat.spi;
-  const headArea=boat.spi?K.SAIL_SPI:K.SAIL_JIB;
-  const j = backed ? sailAback(beta,boat.jib) : sailAero(beta,boat.jib,true);
-  boat.aoa=m.alpha; boat.aoaJ=j.alpha;
-  boat.stM=trimState(beta,boat.trim,boat.wM,false);
-  boat.stJ=boat.spi?(boat.spiLimp?"sventato":trimState(beta,boat.jib,boat.wJ,false))
-           :(boat.jibFurled?"avvolto":trimState(beta,boat.jib,boat.wJ,backed));
-  boat.luff=1-m.luff; boat.luffJ=jibUp?1-j.luff:0;
-
-  // il fiocco resta coperto dalla randa alle andature portanti,
-  // a meno che non lo si porti dall'altro lato: a farfalla
-  boat.butterfly = jibUp && !boat.spi && !backed && ab>145*D2R && boat.jib>62*D2R;
-  let jibEff;
-  if(boat.spi){
-    // lo spinnaker si gonfia solo con il vento abbastanza aperto, e resta
-    // molto meno coperto dalla randa perché lavora proiettato fuori bordo
-    jibEff=clamp((ab-60*D2R)/(26*D2R),0,1);
-    jibEff*=ab<115*D2R?1:lerp(1,0.78,clamp((ab-115*D2R)/(65*D2R),0,1));
-    boat.spiLimp=ab<66*D2R;
-  }else{
-    jibEff = ab<105*D2R ? 1 : lerp(1,0.34,clamp((ab-105*D2R)/(70*D2R),0,1));
-    if(boat.butterfly) jibEff=0.95;
-    if(backed) jibEff=1;
-    if(!jibUp) jibEff=0;
-    boat.spiLimp=false;
-  }
-  // effetto solco: le due vele ben regolate insieme rendono più della somma
-  const inGroove=x=>x>7*D2R&&x<26*D2R;
-  const slot=(jibUp&&!backed&&!boat.spi&&inGroove(m.alpha)&&inGroove(j.alpha))?1.08:1;
-
-  const q=As*As;
-  const mainArea=K.SAIL_MAIN*K.REEF[boat.reef];
-  const Lm=q*mainArea*m.CL*slot, Dm=q*mainArea*m.CD;
-  const Lj=q*headArea*j.CL*jibEff, Dj=q*headArea*j.CD*jibEff;
-  const ld=dv(flow+sgn*Math.PI/2), fd=dv(flow);
-  const fwd=dv(boat.h), lat=dv(boat.h+Math.PI/2);
-  const proj=(L,D)=>{
-    const Fx=L*ld.x+D*fd.x, Fy=L*ld.y+D*fd.y;
-    return {f:Fx*fwd.x+Fy*fwd.y, l:Fx*lat.x+Fy*lat.y};
-  };
-  const Fm=proj(Lm,Dm), Fj=proj(Lj,Dj);
-  let Ff=Fm.f+Fj.f, Fl=Fm.l+Fj.l;
-
-  // momento di imbardata: la randa tira a poppavia del centro di deriva
-  // (fa orzare), il fiocco a proravia (fa puggiare)
-  const Tm=Fm.l*K.ARM_M, Tj=Fj.l*K.ARM_J;
-  boat.balance=clamp((Tj-Tm)*sgn/(Math.abs(Tm)+Math.abs(Tj)+40),-1,1);
-
-  const heelT=clamp(Math.abs(Fl)/K.STIFF,0,1);
-  boat.heel=lerp(boat.heel,clamp(Fl/K.STIFF,-1,1),1-Math.exp(-3*dt));
-  const spill=1-0.35*heelT*heelT;                            // troppo sbandata = vento sfogato
-  Ff*=spill; Fl*=spill;
-
-  let vf=boat.vx*fwd.x+boat.vy*fwd.y, vl=boat.vx*lat.x+boat.vy*lat.y;
-  const x=Math.pow(Math.abs(vf)/K.VHULL,12), wave=1+K.WAVE*x/(1+x);   // muro dell'onda
-  const Hf=-Math.sign(vf)*K.HULL_F*vf*vf*wave-K.LIN_F*vf;
-  const Hl=-Math.sign(vl)*K.HULL_L*vl*vl-K.LIN_L*vl;
-  const drag=boat.grounded>0?0.55:1;                          // incagliato: si striscia
-  vf+=(Ff*drag+Hf)/K.MASS*dt;
-  vl+=(Fl*drag+Hl)/K.MASS*dt;
-  boat.vx=vf*fwd.x+vl*lat.x; boat.vy=vf*fwd.y+vl*lat.y;
-
-  // ─ barra: la pala insegue il comando con la sua inerzia
-  boat.rudder+=(boat.rudderCmd-boat.rudder)*(1-Math.exp(-dt/0.30));
-  /* Le vele imbardano; alle andature veloci lo scafo tiene la rotta molto
-     meglio. Senza abbrivio la deriva non ha presa: la barca scarroccia
-     invece di ruotare. Il fiocco a collo fa eccezione, perché spinge la
-     prua di forza anche da fermo.
-
-     Il secondo fattore ripara una sproporzione. Rallentando, il timone
-     perdeva presa molto più in fretta delle vele — `rEff` qui sotto è
-     lineare in `vf` a partire da zero, mentre questo pavimento a 0,20 e il
-     denominatore di `yawSail` rendevano l'orza velica *relativamente più
-     forte* man mano che la barca si fermava. Dimezzando l'andatura il
-     timone perdeva un fattore sei e le vele uno e mezzo: sotto i due
-     decimi di metro al secondo la barra a tutta banda non pareggiava
-     nemmeno l'orza, e la panne diventava una buca da cui non si risaliva
-     perché ogni tentativo di governare era già perso in partenza.
-     Ora anche le vele mollano la presa quando la barca si ferma. Sopra i
-     0,9 m/s vale esattamente 1, e lì sta tutto quello che il collaudo
-     misura: il minimo in ogni scenario della golden è 1,007. */
-  const yawSpd=backed?1:clamp(0.20+Math.abs(vf)*0.55,0,1)*clamp(Math.abs(vf)/0.9,0,1);
-  const yawSail=(Tj-Tm)*K.YAW*assist*yawSpd/(1+Math.abs(vf)*0.35);
-  boat.yawSail=yawSail*R2D;   // °/s dovuti alle sole vele
-  // La pala morde in proporzione all'acqua che le scorre sopra: con abbrivio
-  // la barca risponde bene, quasi ferma non risponde quasi per niente.
-  const av=Math.abs(vf), sv=Math.sign(vf);
-  const rEff=sv*(Math.min(av,3.6)+1.0*clamp((av-0.7)/0.5,0,1));
-  const yawTgt=boat.rudder*rEff*K.RUDDER+yawSail;
-  boat.yawRate+=(yawTgt-boat.yawRate)*(1-Math.exp(-dt/K.YAWTAU));   // massa che ruota
-  boat.h=norm(boat.h+boat.yawRate*dt);
-
-  // il fiocco a collo si libera da solo quando la prua è caduta
-  if(backed && ab>65*D2R && Math.hypot(boat.vx,boat.vy)>1.0){
-    boat.jibBack=false; say("Prua caduta — fiocco liberato");
-  }
-  /* Riconosce la panne e suggerisce la manovra. Due strette rispetto a prima,
-     entrambe per lo stesso motivo: «lento» non è «in panne». I 52° erano
-     larghissimi — a mezza bolina, con una raffica caduta, ci si finiva dentro
-     senza esserci — e soprattutto la barca che *sta accelerando* non è ferma,
-     è solo partita da poco. Da qui il confronto con la velocità del passo
-     prima: se sta guadagnando, il cronometro della panne non parte. */
-  /* Troppa tela. Il gioco lo sapeva già — la barca si corica, straorza e
-     smette di virare — ma non lo diceva a nessuno, e chi non conosce le
-     barche legge quel comportamento come «la barca non funziona» invece
-     che come «riduci». Da quando il vento rinforza col pomeriggio la
-     differenza si sente eccome: la stessa uscita che al mattino era
-     tranquilla, alle tre non vira più.
-     La soglia è misurata, non scelta: lo sbandamento dello sloop passa
-     0,62 di bolina intorno ai 13 m/s a tutto ferro, che è esattamente il
-     vento a cui la virata comincia a non riuscire; con due mani a 16 m/s
-     resta sotto, quindi l'avviso tace appena hai fatto quello che dice. */
-  if(Math.abs(boat.heel)>0.62 && boat.reef<K.REEF.length-1) boat.sbanda+=dt;
-  else boat.sbanda=0;
-  if(boat.sbanda>4 && game.msgT<=0){
-    boat.sbanda=0;                                   // e non lo ripete di continuo
-    say("Troppa tela per questo vento — X per terzarolare: si va più forte e si torna a virare");
-  }
-  const spNow=Math.hypot(boat.vx,boat.vy);
-  const accelera=spNow>boat.spPrec+1e-4;
-  boat.spPrec=spNow;
-  if(spNow<0.35 && ab<40*D2R && !accelera){
-    boat.stuck+=dt;
-    if(boat.stuck>3 && game.msgT<=0)
-      say(jibUp?"In panne — premi B: fiocco a collo per far cadere la prua":"In panne — issa il fiocco (F) e mettilo a collo (B)");
-  } else boat.stuck=0;
-  /* ─ velocità sull'acqua e velocità sul fondo ─
-     Questa è l'unica riga che la corrente tocca, e non è una scorciatoia:
-     è dove sta davvero la differenza. `boat.vx/vy` è la velocità **rispetto
-     all'acqua**, ed è la grandezza giusta ovunque venga usata sopra — il
-     vento apparente si calcola su di lei, le resistenze dello scafo pure
-     perché è l'acqua che frena, e la presa del timone anche, perché è
-     l'acqua che scorre sulla pala. Metterci dentro la corrente vorrebbe
-     dire contarla due volte, e la barca sentirebbe un vento che non c'è.
-     Quello che la corrente sposta è **dove finisci**: l'acqua intera si
-     muove, e con lei la barca. Da qui la scia che esce diversa dalla prua
-     molto più di quanto faccia lo scarroccio, e i due numeri distinti
-     sugli strumenti. */
-  const cu=correnteAt(boat.x,boat.y);
-  boat.cx=cu.x; boat.cy=cu.y;                 // per gli strumenti e la carta
-  boat.x+=(boat.vx+cu.x)*dt; boat.y+=(boat.vy+cu.y)*dt;
-
-  // boma e fiocco sul lato sottovento (a farfalla, o a collo sopravvento)
-  if(ab>4*D2R) boat.boomSide=sgn;
-  boat.jibSide=(boat.butterfly||backed)?-boat.boomSide:boat.boomSide;
-  const tgtM=Math.PI+boat.trim*boat.boomSide, tgtJ=Math.PI+boat.jib*boat.jibSide;
-  boat.boomDraw+=norm(tgtM-boat.boomDraw)*(1-Math.exp(-9*dt));
-  boat.jibDraw +=norm(tgtJ-boat.jibDraw )*(1-Math.exp(-7*dt));
-
-  // ─ collisione con la terra
-  const dep=landDepth(world.islands,boat.x,boat.y);
-  if(dep>-K.PESCAGGIO){
-    const nv=seaward(world.islands,boat.x,boat.y);
-    const nx=nv.x, ny=nv.y;
-    boat.x+=nx*(dep+K.PESCAGGIO)*Math.min(1,dt*10); boat.y+=ny*(dep+K.PESCAGGIO)*Math.min(1,dt*10);
-    const into=boat.vx*nx+boat.vy*ny;
-    if(into<0){boat.vx-=into*nx*1.6;boat.vy-=into*ny*1.6;}
-    const kd=Math.exp(-2.2*dt); boat.vx*=kd; boat.vy*=kd;   // attrito sul fondo, indipendente dal passo
-    if(boat.grounded<=0) say("Incagliato! Lasca le vele e vira per liberarti");
-    boat.grounded=0.8;
-    boat.gtime+=dt;
-  } else {boat.grounded=Math.max(0,boat.grounded-dt); boat.gtime=Math.max(0,boat.gtime-dt*2);}
-
-  // ─ limite del mondo
-  const R=world.size*0.52, d0=Math.hypot(boat.x,boat.y);
-  if(d0>R){const k=(d0-R)/220;
-    boat.vx-=boat.x/d0*k*dt*30; boat.vy-=boat.y/d0*k*dt*30;
-    if(game.msgT<=0) say("Fuori dalle acque della carta — rientra");}
+  SIM.passo(K,boat,{
+    vento:windAt(boat.x,boat.y),
+    corrente:correnteAt(boat.x,boat.y),
+    fondo:(x,y)=>landDepth(world.islands,x,y),
+    versoMare:(x,y)=>seaward(world.islands,x,y),
+    raggio:world.size*0.52,
+    auto:game.auto, assist,
+    avvisa:say, puoAvvisare:()=>game.msgT<=0
+  },dt);
 
   // ─ scia
   const sp=Math.hypot(boat.vx,boat.vy);

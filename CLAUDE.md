@@ -10,7 +10,7 @@ italiano**: continua così.
 ## Comandi
 
 ```bash
-npm test         # 137 test, headless, ~16 s — NON serve npm install
+npm test         # 138 test, headless, ~16 s — NON serve npm install
 npm run dev      # http://localhost:5173
 npm run build    # dist/
 npm run charts   # rigenera le carte (serve Python + shapely + pyyaml)

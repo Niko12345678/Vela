@@ -19,13 +19,26 @@ con un'impronta di ~110 kB di numeri (polari, finestre, regimi, per tutte
 e quattro le barche): identica byte per byte prima e dopo.
 `test/sim.test.js` tiene `src/sim/` puro e allineato al gioco.
 
+**La fisica è uscita.** Il corpo di `physics()` sta in
+`src/sim/fisica.js` come `passo(k, b, ing, dt)`: `k` la barca, `b` lo
+stato (l'oggetto `boat`, aggiornato sul posto), `ing` tutto quello che sta
+fuori dalla barca — vento e corrente già campionati dove si trova, fondo e
+verso del mare come funzioni, raggio della carta, `auto`, `assist`, e due
+funzioni per gli avvisi. In `game.js` è rimasto un involucro che riempie
+`ing` e poi fa le due cose che sono del gioco: la scia e il percorso fra
+le boe. Verificato con un'impronta di 7,1 MB (quattro barche, sei scenari
+ciascuna: rotta, spinnaker, terzaroli, incaglio, panne con fiocco a collo,
+troppa tela, fuori carta, giro di boe), identica byte per byte prima e
+dopo; `test/sim.test.js` fa girare `passo` da solo accanto al gioco e
+pretende la stessa barca.
+
+Gli avvisi sono funzioni del chiamante e non valori restituiti perché si
+intrecciano col passo: uno dato a metà zittisce quelli dopo. Se un giorno
+`passo` dovrà girare per un fantasma o un replay senza parlare, basta
+passargli `avvisa: () => {}`.
+
 Prossimi pezzi, in ordine:
 
-- **`physics()`**, il pezzo difficile: legge `world`, `game.t`, `windAt`
-  e scrive su `boat`. La strada che segue questo schema è una
-  `passo(stato, ingressi, dt, k)` in `src/sim/` che riceve il vento già
-  campionato e la profondità del fondo come funzioni, e un involucro in
-  `game.js` che gliele passa.
 - **Il vento** (`windAt`, raffiche, ombra): prima va il passo 2 qui
   sotto, perché le raffiche usano ancora `Math.random`.
 - **Bordi e consiglio di rotta**, che sono conti sul polare: `andature`,
