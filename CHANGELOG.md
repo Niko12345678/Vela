@@ -10,34 +10,30 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Cambiato
-- **Vite passa dalla 5 alla 8, Node dalla 22 alla 24.** Il progetto era
-  fermo da agosto, e nel frattempo Vite era avanzato di tre versioni
-  maggiori e Node 24 era diventato la versione LTS: più si aspetta, più
-  il salto diventa un trasloco. Il gioco non ha dipendenze a runtime, quindi
-  il rischio stava tutto nella build: verificato confrontando nel browser
-  la build della 5 con quella della 8, identiche a parte cronometro e
-  tratteggi casuali, senza errori in console; i 123 test passano con
-  Node 22 e con Node 24. `package.json` ora dichiara `engines` (Node ≥
-  22.12, il minimo di Vite 8), e la CI aggiorna le action di GitHub alle
-  versioni maggiori correnti, che girano su Node 24 — gli input che usiamo
-  sono rimasti gli stessi.
-- **`CHANGELOG.md` torna sotto la sua regola delle 50 righe.** Era arrivato
-  a 640: le voci di agosto sono passate tutte in testa a
-  `docs/changelog/2026-08.md`, che ora racconta due cicli di lavoro invece
-  di uno. Nessuna voce è stata riscritta, solo spostata.
-- **Le istruzioni per Claude dicevano numeri di quattro mesi fa.** 85 test
-  invece di 123, un `game.js` da 3700 righe invece di 5300, "tutti e 8 i
-  test" e una mappa delle sezioni senza i comandi a dito. Sono numeri che
-  orientano chi lavora sul codice: sbagliati, mandano a cercare cose che
-  non ci sono.
+- **Nasce `src/sim/`: vele, polare e angoli escono da `game.js`.** È il
+  primo passo del piano in `docs/refactoring.md`, rimandato per mesi per
+  un nodo solo: `game.js` non può avere `import`, perché la harness lo
+  esegue dentro una `new Function`. Il nodo si scioglie come già per carte
+  e flotta: `src/sim/` è fatto di moduli veri, l'host li mette su
+  `globalThis.VELA_SIM` — nel browser `src/legacy/ponte-sim.js`, nei test
+  la harness — e `game.js` ci avvolge sopra involucri con i nomi di
+  sempre. Così nessun chiamante e nessuna sonda dei test ha dovuto
+  cambiare.
+  Sono uscite le funzioni che erano già pure: `aeroC`, `sailAero`,
+  `bestTrim`, `trimState`, `sailAback`, `polarSolve` e le utilità
+  angolari. L'unica differenza è che la barca ora è un **argomento** (`k`)
+  invece del `K` globale: il polare di due scafi si può chiedere nello
+  stesso istante, senza cambiare barca al gioco — è quello che servirà a
+  confrontare le barche in carriera o a mettere in mare un fantasma con uno
+  scafo diverso.
+  Nessun numero si è mosso: un'impronta di circa 110 kB (polari, finestre
+  di regolazione, stati delle vele e regimi delle quattro barche) è
+  identica byte per byte prima e dopo, e i tempi della suite non cambiano.
+- **`test/sim.test.js`, tre collaudi nuovi.** `src/sim/` resta puro
+  (legge i sorgenti: niente DOM, orologio, `Math.random`, `globalThis` né
+  import da fuori — provato a romperlo, se ne accorge); la barca è
+  davvero un argomento (gozzo e sloop insieme, con le costanti congelate);
+  e gioco e modulo danno gli stessi numeri per ogni barca. È il primo
+  collaudo che importa la simulazione come modulo, senza harness.
 
-### Corretto
-- **`npm run preview` non faceva partire il gioco.** `vite.config.js`
-  metteva la base `/nome-repo/` solo in build; la preview, che serve la
-  build già fatta, restava su `/` e il bundle rispondeva 404 — menù
-  visibile, tendine vuote, lo stesso sintomo descritto in
-  `docs/deploy.md` per il deploy sbagliato. Ora la preview usa la stessa
-  base della build: il gioco si prova in locale su
-  `http://localhost:4173/vela/`. Sul sito pubblicato non cambia niente.
-
-Le voci precedenti stanno in [`docs/changelog/2026-08.md`](docs/changelog/2026-08.md).
+Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

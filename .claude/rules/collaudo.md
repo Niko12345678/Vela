@@ -21,7 +21,14 @@ di modulo del gioco** (`boat`, `game`, `world`, `windBase`, `physics`,
 Da qui discende un vincolo: **`game.js` non può contenere `import`**, che
 in una `new Function` è errore di sintassi. Le carte gliele passa la
 harness su `globalThis.VELA_CARTE`, come fa `src/data/carte.js` nel
-browser.
+browser; la simulazione pura su `globalThis.VELA_SIM`, dopo averla
+importata da `src/sim/index.js` come modulo vero.
+
+`src/sim/` si collauda anche da solo, senza harness: `test/sim.test.js`
+lo importa dritto, ne verifica la purezza leggendone i sorgenti e
+controlla che gioco e modulo diano gli stessi numeri per ogni barca. Un
+test su una funzione di `src/sim/` che non ha bisogno del gioco va scritto
+così, non dentro `runInGame`.
 
 Tre modi di far avanzare il tempo, da tenere distinti:
 

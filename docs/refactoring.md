@@ -2,23 +2,40 @@
 
 Il gioco è quasi tutto in `src/legacy/game.js`. In ordine di convenienza:
 
-## 1. `src/sim/`
+## 1. `src/sim/` — cominciato
 
-Cominciare dalle funzioni già pure — `aeroC`, `bestTrim`, `polarSpeed`,
-`sailAero`, `trimState` — poi `physics()`, che è il pezzo difficile perché
-legge `world`, `game.t` e `windAt`.
+Fatto il primo pezzo: le funzioni che in `game.js` erano già pure stanno
+in `src/sim/` — utilità angolari in `matematica.js`, `aeroC`, `sailAero`,
+`bestTrim`, `trimState`, `sailAback` in `vele.js`, `polarSolve` in
+`polare.js`. La barca è il primo argomento `k`, non più il `K` globale.
 
-Vincolo da tenere presente: **`game.js` non può avere `import` propri**,
-perché la harness lo esegue dentro una `new Function` e lì una
-dichiarazione `import` è un errore di sintassi. Finché il gioco resta un
-file solo, quello che gli serve da fuori glielo passa l'host — è così che
-arriva la carta, vedi `src/data/carte.js`. Il primo modulo estratto dovrà
-sciogliere questo nodo: o la harness impara a caricare moduli veri, o
-`game.js` smette di essere eseguito come sorgente concatenata.
+Il nodo degli `import` si è sciolto senza toccare il modo in cui la
+harness esegue `game.js`: `src/sim/` è fatto di moduli veri, l'host li
+mette su `globalThis.VELA_SIM` (nel browser `src/legacy/ponte-sim.js`,
+nei test la harness, che li importa) e `game.js` ci avvolge sopra
+involucri con i nomi di sempre, legati a `K`. Così le sonde dei test e
+tutti i chiamanti dentro il gioco non hanno dovuto cambiare. Verificato
+con un'impronta di ~110 kB di numeri (polari, finestre, regimi, per tutte
+e quattro le barche): identica byte per byte prima e dopo.
+`test/sim.test.js` tiene `src/sim/` puro e allineato al gioco.
+
+Prossimi pezzi, in ordine:
+
+- **`physics()`**, il pezzo difficile: legge `world`, `game.t`, `windAt`
+  e scrive su `boat`. La strada che segue questo schema è una
+  `passo(stato, ingressi, dt, k)` in `src/sim/` che riceve il vento già
+  campionato e la profondità del fondo come funzioni, e un involucro in
+  `game.js` che gliele passa.
+- **Il vento** (`windAt`, raffiche, ombra): prima va il passo 2 qui
+  sotto, perché le raffiche usano ancora `Math.random`.
+- **Bordi e consiglio di rotta**, che sono conti sul polare: `andature`,
+  `polarMemo1` e il Dijkstra possono seguire `polarSolve` quando
+  smetteranno di leggere `world` direttamente.
 
 ## 2. Passo fisso e PRNG seminato
 
-Accumulatore a 60 Hz logici. `game.js` ha già `mulberry32` e `hashStr`, ma
+Accumulatore a 60 Hz logici. `game.js` ha già `mulberry32` e `hashStr` —
+pure, da spostare in `src/sim/` con questo passo — ma
 il mondo procedurale usa ancora `Math.random()` in `newGust` e
 `spawnStreak`. Un replay diventa seme + log degli input, e il fantasma una
 rigiocata vera invece di un'interpolazione di posizioni.

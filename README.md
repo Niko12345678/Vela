@@ -25,7 +25,8 @@ npm run charts     # rigenera le carte dai dati geografici (serve Python)
 ```
 index.html                 markup e stile
 src/main.js                punto d'ingresso
-src/legacy/game.js         il gioco, ancora tutto in un pezzo
+src/sim/                   la simulazione pura: vele, polare, angoli
+src/legacy/game.js         il gioco, ancora quasi tutto in un pezzo
 src/data/                  carte generate (committate) e flotta (barche.json)
 test/harness.js            fa girare il gioco vero in Node, con canvas finto
 test/golden.test.js        i numeri che definiscono "questa barca"

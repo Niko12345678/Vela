@@ -1,11 +1,10 @@
 # `game.js` — il gioco ancora in un pezzo solo
 
-~5300 righe, sezioni separate da righe `══════`, nell'ordine: utilità →
+~5200 righe, sezioni separate da righe `══════`, nell'ordine: utilità →
 costanti `K` → mondo (`mkIsland`, `landDepth`, `buildShade`, `genWorld`) →
-stato (`boat`, `game`, vento) → fisica
-(`sailAero`, `aeroC`, `bestTrim`, `polarSolve`, `trimWindows`, `physics`,
-`autopilot`) → tratteggi del vento → input → comandi a dito → disegno →
-strumenti → interfaccia → rotta pianificata → pianificazione dei bordi →
+stato (`boat`, `game`, vento) → fisica (`trimWindows`, `physics`,
+`autopilot`, più gli involucri di `src/sim/`) → tratteggi del vento →
+input → comandi a dito → disegno → strumenti → interfaccia → rotta pianificata → pianificazione dei bordi →
 consiglio di rotta → carta nautica → giornale di bordo → carriera →
 salvataggio portatile → ripresa della sessione → interfaccia della
 carriera → tutorial → ciclo.
@@ -46,7 +45,15 @@ Cinque cose da sapere prima di toccarlo:
 **Niente `import` qui dentro.** La harness esegue questo file dentro una
 `new Function`, dove una dichiarazione `import` è un errore di sintassi:
 tutti i file di test diventerebbero rossi in un colpo. Quello che serve da
-fuori lo passa l'host su `globalThis` — è così che arriva la carta
-(`IONIO`, da `src/data/carte.js` o dalla harness). Vedi
-`docs/refactoring.md`: sciogliere questo nodo è il primo passo verso
-`src/sim/`.
+fuori lo passa l'host su `globalThis`: la carta (`VELA_CARTE`), la flotta
+(`VELA_BARCHE`) e la simulazione pura (`VELA_SIM`, da `src/sim/`). Nel
+browser le mettono `src/data/carte.js`, `src/data/barche.js` e
+`ponte-sim.js` qui accanto; nei test la harness.
+
+**Cosa sta già in `src/sim/`.** Utilità angolari (`norm`, `dv`, `angOf`,
+`clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
+`sailAback`, `polarSolve`. Qui ne restano gli involucri, che passano la
+barca corrente `K`: chi le chiama non cambia. Una correzione al modello va
+fatta **là**, non qui; e qualunque funzione nuova che non tocca `boat`,
+`game`, `world`, DOM, orologio o caso ha il suo posto in `src/sim/`, non
+in questo file.
