@@ -4,19 +4,28 @@
 costanti `K` → mondo (`mkIsland`, `landDepth`, `buildShade`, `genWorld`) →
 stato (`boat`, `game`, vento) → fisica (`trimWindows`, `physics`,
 `autopilot`, più gli involucri di `src/sim/`) → tratteggi del vento →
-input → comandi a dito → disegno → strumenti → interfaccia → rotta pianificata → pianificazione dei bordi →
-consiglio di rotta → carta nautica → giornale di bordo → carriera →
-salvataggio portatile → ripresa della sessione → interfaccia della
-carriera → tutorial → ciclo.
+input → comandi a dito → disegno → strumenti → interfaccia → rotta
+pianificata → pianificazione dei bordi → consiglio di rotta → carta
+nautica → giornale di bordo → carriera → salvataggio portatile → ripresa
+della sessione → interfaccia della carriera → tutorial → ciclo.
 
-Cinque cose da sapere prima di toccarlo:
+Sei cose da sapere prima di toccarlo:
 
-- **`frame(now)`**, in fondo al file, è l'unico punto in cui il tempo
-  avanza. `dt` è ritagliato in `[0, 0.05]` (il commento sul negativo è la
-  cicatrice di un bug vero), moltiplicato per `timeScale`, e la fisica gira
-  a sottopassi: `n = max(2, ceil(sdt/0.02))`. Ogni smorzamento scritto
-  dentro `physics` va quindi espresso **per unità di tempo**, mai per
-  sottopasso: è l'errore che ha bloccato la barca sugli scogli.
+- **Il tempo avanza a passi fissi.** `frame(now)`, in fondo al file,
+  ritaglia il `dt` vero in `[0, 0.05]` (il commento sul negativo è la
+  cicatrice di un bug vero), lo moltiplica per `timeScale` e lo versa in
+  un accumulatore; da lì escono passi logici tutti uguali da
+  `PASSO_LOGICO` = 1/120 s simulato, e ognuno è una chiamata a
+  `passoLogico(dt)`. Tutto quello che decide come va la barca — comandi,
+  manovra, autotimoniere, raffiche, fisica, traversata, punti di rotta —
+  sta **lì dentro**; nel fotogramma resta solo quello che si guarda
+  (tratteggi, tutorial, avvisi, disegno). Qualcosa di nuovo che cambia lo
+  stato del gioco va in `passoLogico`, o il replay smette di tornare; e
+  lì dentro non si leggono telecamera, zoom o finestra, che sono disegno
+  (è per questo che le raffiche rinascono attorno alla barca).
+  Gli smorzamenti dentro `physics` restano espressi **per unità di
+  tempo**, mai per passo: è l'errore che ha bloccato la barca sugli
+  scogli, e il passo potrebbe cambiare ancora.
 - **Il ciclo si ferma da solo** quando c'è un pannello aperto (aiuto,
   carta, giornale, conferma) o `game.paused`.
 - **`windAt(x,y)`** è chiamata centinaia di migliaia di volte per
@@ -28,6 +37,12 @@ Cinque cose da sapere prima di toccarlo:
   `polarMemo1` / `andature`, che tengono i risultati per barca e vento
   arrotondato: chiamarla dritta dentro il disegno vuol dire un fotogramma
   da mezzo secondo.
+- **Niente `Math.random`.** Raffiche e tratteggi pescano da due flussi
+  del seme della carta (`rngRaffiche`, `rngTratti`), ripiantati da
+  `newWorld`; meteo, marea e incarichi fanno lo stesso con `flusso` o
+  `mulberry32`. Qualcosa di nuovo che ha bisogno del caso si prende **un
+  canale suo** — pescare da un flusso altrui sposta tutto quello che viene
+  dopo. L'unica eccezione è `semeCasuale()`.
 - **Il salvataggio è a strati** (`store`): archivio degli artefatti se
   esiste, altrimenti `localStorage`, altrimenti memoria di sessione.
   Nessuno dei tre è garantito: non dare per scontato che `LOG` o `CARRIERA`
@@ -52,8 +67,10 @@ browser le mettono `src/data/carte.js`, `src/data/barche.js` e
 
 **Cosa sta già in `src/sim/`.** Utilità angolari (`norm`, `dv`, `angOf`,
 `clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
-`sailAback`, `polarSolve`. Qui ne restano gli involucri, che passano la
-barca corrente `K`: chi le chiama non cambia. Una correzione al modello va
-fatta **là**, non qui; e qualunque funzione nuova che non tocca `boat`,
-`game`, `world`, DOM, orologio o caso ha il suo posto in `src/sim/`, non
-in questo file.
+`sailAback`, `polarSolve`, il caso con seme (`hashStr`, `mulberry32`,
+`flusso`), nascita, deriva e rinascita delle raffiche (`nuovaRaffica`,
+`derivaRaffiche`). Qui ne restano gli
+involucri, che passano la barca corrente `K` o il flusso giusto: chi le
+chiama non cambia. Una correzione al modello va fatta **là**, non qui; e
+qualunque funzione nuova che non tocca `boat`, `game`, `world`, DOM,
+orologio o caso ha il suo posto in `src/sim/`, non in questo file.

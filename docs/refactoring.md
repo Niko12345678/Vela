@@ -32,13 +32,35 @@ Prossimi pezzi, in ordine:
   `polarMemo1` e il Dijkstra possono seguire `polarSolve` quando
   smetteranno di leggere `world` direttamente.
 
-## 2. Passo fisso e PRNG seminato
+## 2. Passo fisso e PRNG seminato — fatti tutti e due
 
-Accumulatore a 60 Hz logici. `game.js` ha già `mulberry32` e `hashStr` —
-pure, da spostare in `src/sim/` con questo passo — ma
-il mondo procedurale usa ancora `Math.random()` in `newGust` e
-`spawnStreak`. Un replay diventa seme + log degli input, e il fantasma una
-rigiocata vera invece di un'interpolazione di posizioni.
+**Il seme.** `hashStr`, `mulberry32` e `flusso(seme, canale)` stanno in
+`src/sim/caso.js`; raffiche e tratteggi pescano da due flussi del seme
+della carta, separati perché i tratteggi — grafica, quanti ne chiede la
+finestra — non possano cambiare il vento. La nascita di una raffica è in
+`src/sim/raffiche.js`. L'unico `Math.random` rimasto è `semeCasuale()`,
+che pesca la parola quando il campo è vuoto.
+
+**Il passo fisso.** `frame(now)` versa il tempo vero in un accumulatore e
+ne fa uscire passi logici da 1/120 s simulato (`passoLogico`); il tempo
+vero decide quanti passi, mai cosa fa un passo. A 1×, 2×, 6× e 16×, e con
+fotogrammi irregolari, la barca è nello stesso punto allo stesso passo
+bit per bit (`test/passo.test.js`); prima il 16× andava a 5,9016 nodi
+contro 5,8934 dell'1× sulla stessa prova.
+
+**Le raffiche rinascono attorno alla barca.** Prima rinascevano oltre
+`viewRadius()+2200` dalla telecamera, cioè secondo zoom e finestra; ora
+oltre una distanza fissa dalla barca, `RAFFICHE_RAGGIO` = 2600 m, con
+deriva e rinascita in `src/sim/raffiche.js` (`derivaRaffiche`).
+`test/raffiche.test.js` naviga dieci minuti a zoom 9 e a zoom 1,1 e
+pretende la stessa barca e le stesse raffiche.
+
+Con questo, nulla di quello che gira dentro `passoLogico` legge più
+telecamera, zoom o finestra: un replay è seme + comandi contati a passi.
+Per farlo davvero mancano la registrazione dei comandi — oggi `input()`
+legge i tasti premuti, e un replay dovrebbe leggerli da un registro — e
+un posto dove tenerla; il fantasma, invece di interpolare posizioni,
+diventerebbe una seconda barca che rigioca quel registro.
 
 ## 3. HUD in DOM
 

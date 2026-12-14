@@ -10,30 +10,27 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Cambiato
-- **Nasce `src/sim/`: vele, polare e angoli escono da `game.js`.** È il
-  primo passo del piano in `docs/refactoring.md`, rimandato per mesi per
-  un nodo solo: `game.js` non può avere `import`, perché la harness lo
-  esegue dentro una `new Function`. Il nodo si scioglie come già per carte
-  e flotta: `src/sim/` è fatto di moduli veri, l'host li mette su
-  `globalThis.VELA_SIM` — nel browser `src/legacy/ponte-sim.js`, nei test
-  la harness — e `game.js` ci avvolge sopra involucri con i nomi di
-  sempre. Così nessun chiamante e nessuna sonda dei test ha dovuto
-  cambiare.
-  Sono uscite le funzioni che erano già pure: `aeroC`, `sailAero`,
-  `bestTrim`, `trimState`, `sailAback`, `polarSolve` e le utilità
-  angolari. L'unica differenza è che la barca ora è un **argomento** (`k`)
-  invece del `K` globale: il polare di due scafi si può chiedere nello
-  stesso istante, senza cambiare barca al gioco — è quello che servirà a
-  confrontare le barche in carriera o a mettere in mare un fantasma con uno
-  scafo diverso.
-  Nessun numero si è mosso: un'impronta di circa 110 kB (polari, finestre
-  di regolazione, stati delle vele e regimi delle quattro barche) è
-  identica byte per byte prima e dopo, e i tempi della suite non cambiano.
-- **`test/sim.test.js`, tre collaudi nuovi.** `src/sim/` resta puro
-  (legge i sorgenti: niente DOM, orologio, `Math.random`, `globalThis` né
-  import da fuori — provato a romperlo, se ne accorge); la barca è
-  davvero un argomento (gozzo e sloop insieme, con le costanti congelate);
-  e gioco e modulo danno gli stessi numeri per ogni barca. È il primo
-  collaudo che importa la simulazione come modulo, senza harness.
+- **Le raffiche rinascono attorno alla barca, non alla telecamera.** Una
+  raffica che si allontana viene sostituita da una nuova sopravvento, e
+  "si allontana" voleva dire oltre `viewRadius()+2200` dalla telecamera:
+  dipendeva da zoom e finestra. Era l'ultima cosa dentro il passo logico
+  che leggesse il disegno, e su una partita lunga bastava cambiare zoom
+  per avere un altro vento con lo stesso seme — provato: dieci minuti a
+  zoom 9 e a zoom 1,1 finivano con raffiche in posti diversi.
+  Ora il raggio è fisso, **2600 m dalla barca** (`RAFFICHE_RAGGIO`):
+  quanto valeva quella distanza su un desktop allo zoom iniziale (circa
+  2500), arrotondato in su. Su uno schermo normale il vento resta quello
+  di prima; cambia appena sui telefoni, dove le raffiche vivevano un po'
+  meno (circa 2370 m), e sugli schermi grandi a zoom largo, dove vivevano
+  di più (fino a circa 3400). Lo zoom più largo mostra un chilometro
+  attorno alla barca, poco più su uno schermo molto grande: nessuna
+  raffica sparisce sotto gli occhi. Deriva e rinascita stanno in `src/sim/raffiche.js`
+  (`derivaRaffiche`).
+  Con questo nulla dentro `passoLogico` legge più telecamera, zoom o
+  finestra: per un replay manca solo registrare i comandi.
+- **`test/raffiche.test.js`, tre collaudi.** Dieci minuti a 16×, a zoom
+  9 e a zoom 1,1, con 14 raffiche rinate: stessa barca e stesse raffiche
+  bit per bit (sul codice di prima falliva). Poi la regola del raggio — si
+  rinasce solo fuori, e sopravvento — e la deriva al 55% del vento.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).
