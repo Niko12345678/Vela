@@ -20,7 +20,9 @@ Sei cose da sapere prima di toccarlo:
   manovra, autotimoniere, raffiche, fisica, traversata, punti di rotta —
   sta **lì dentro**; nel fotogramma resta solo quello che si guarda
   (tratteggi, tutorial, avvisi, disegno). Qualcosa di nuovo che cambia lo
-  stato del gioco va in `passoLogico`, o il replay smette di tornare.
+  stato del gioco va in `passoLogico`, o il replay smette di tornare; e
+  lì dentro non si leggono telecamera, zoom o finestra, che sono disegno
+  (è per questo che le raffiche rinascono attorno alla barca).
   Gli smorzamenti dentro `physics` restano espressi **per unità di
   tempo**, mai per passo: è l'errore che ha bloccato la barca sugli
   scogli, e il passo potrebbe cambiare ancora.
@@ -66,7 +68,8 @@ browser le mettono `src/data/carte.js`, `src/data/barche.js` e
 **Cosa sta già in `src/sim/`.** Utilità angolari (`norm`, `dv`, `angOf`,
 `clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
 `sailAback`, `polarSolve`, il caso con seme (`hashStr`, `mulberry32`,
-`flusso`) e la nascita di una raffica (`nuovaRaffica`). Qui ne restano gli
+`flusso`), nascita, deriva e rinascita delle raffiche (`nuovaRaffica`,
+`derivaRaffiche`). Qui ne restano gli
 involucri, che passano la barca corrente `K` o il flusso giusto: chi le
 chiama non cambia. Una correzione al modello va fatta **là**, non qui; e
 qualunque funzione nuova che non tocca `boat`, `game`, `world`, DOM,

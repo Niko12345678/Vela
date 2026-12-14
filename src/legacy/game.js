@@ -941,13 +941,9 @@ function spawnStreak(anywhere){
    fotogramma, e quanti sono lo decide la finestra. */
 function ventoPasso(dt){
   shadeDir=dv(windDirBase+Math.PI);
-  // raffiche alla deriva sottovento
-  const gd=dv(windDirBase+Math.PI);
-  for(let i=0;i<gusts.length;i++){
-    const g=gusts[i];
-    g.x+=gd.x*windBase*0.55*dt; g.y+=gd.y*windBase*0.55*dt; g.life+=dt;
-    if(Math.hypot(g.x-cam.x,g.y-cam.y)>viewRadius()+2200) gusts[i]=newGust(false);
-  }
+  // raffiche alla deriva sottovento, e rinascita attorno alla BARCA: la
+  // telecamera è disegno, e non deve decidere il vento (src/sim/raffiche.js)
+  SIM.derivaRaffiche(gusts,rngRaffiche,boat.x,boat.y,windDirBase,windBase,assist,dt);
 }
 function trattiAggiorna(dt){
   // densità adattata all'inquadratura

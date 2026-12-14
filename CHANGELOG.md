@@ -10,41 +10,27 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Cambiato
-- **La simulazione avanza a passi fissi.** Fino a qui avanzava di quanto
-  diceva l'orologio del computer, tagliato in sottopassi che cambiavano
-  col ritmo: a 1× la fisica faceva passi da 1/120 di secondo, a 16× da
-  quasi 1/50. Due conseguenze. Il ritmo cambiava la barca: sulla stessa
-  prova il 16× andava a **5,9016 nodi** contro i 5,8934 dell'1× — poco,
-  ma non zero. E la stessa partita su due computer, o con un fotogramma
-  perso, non era la stessa partita: un replay non si poteva fare.
-  Ora il tempo vero va in un accumulatore e ne escono passi logici tutti
-  da **1/120 di secondo simulato** (`passoLogico`): il tempo vero decide
-  quanti passi, mai cosa fa un passo. 1/120 è il sottopasso che l'1× a
-  60 Hz usava già, quindi lì la fisica è la stessa; cambiano appena
-  autotimoniere e comandi, che girano ora a ogni passo invece che a ogni
-  fotogramma (5,8934 → 5,8933 nodi). Agli altri ritmi il passo è più fine
-  di prima, mai più grosso, e a 1×, 2×, 6× e 16× la barca è nello stesso
-  punto allo stesso passo **bit per bit**.
-  Nel passo è andato tutto quello che decide come va la barca; nel
-  fotogramma è rimasto quello che si guarda. Per questo `updateWind` si è
-  diviso in `ventoPasso` (raffiche) e `trattiAggiorna` (tratteggi).
-  Il disegno non è interpolato fra un passo e l'altro, di proposito: un
-  passo sposta la barca di qualche centimetro, sotto il pixel. Il costo
-  non si vede: a 16× una trentina di passi per fotogramma, e nel browser
-  lo script costa 2,1–2,2 ms per fotogramma contro i 2,2–2,5 di prima,
-  disegno compreso. La golden test resta verde senza toccare un valore
-  atteso; in quella sulla scala temporale 1×, 2× e 6× ora coincidono, e
-  il 16× si scosta di 0,004 nodi solo perché il collaudo si ferma a un
-  numero arrotondato di fotogrammi, cioè a un altro istante.
-  Resta una cosa prima di un replay vero: le raffiche rinascono attorno
-  alla **telecamera** e non alla barca, quindi dipendono da zoom e
-  finestra. Scritto in `docs/refactoring.md`.
-- **`test/passo.test.js`, tre collaudi.** Il ritmo non cambia la partita
-  (1×, 2× e 16× identici al passo 6000); fotogrammi irregolari — da 7 e
-  da 41 ms alternati, con un salto ogni tanto — non la cambiano nemmeno;
-  e il passo è sempre 1/120, col resto che aspetta il fotogramma dopo.
-  Il replay di `test/seme.test.js` non deve più azzerare l'orologio: le
-  due partite si confrontano al passo 7200, non al fotogramma 1800, ed è
-  più severo di prima.
+- **Le raffiche rinascono attorno alla barca, non alla telecamera.** Una
+  raffica che si allontana viene sostituita da una nuova sopravvento, e
+  "si allontana" voleva dire oltre `viewRadius()+2200` dalla telecamera:
+  dipendeva da zoom e finestra. Era l'ultima cosa dentro il passo logico
+  che leggesse il disegno, e su una partita lunga bastava cambiare zoom
+  per avere un altro vento con lo stesso seme — provato: dieci minuti a
+  zoom 9 e a zoom 1,1 finivano con raffiche in posti diversi.
+  Ora il raggio è fisso, **2600 m dalla barca** (`RAFFICHE_RAGGIO`):
+  quanto valeva quella distanza su un desktop allo zoom iniziale (circa
+  2500), arrotondato in su. Su uno schermo normale il vento resta quello
+  di prima; cambia appena sui telefoni, dove le raffiche vivevano un po'
+  meno (circa 2370 m), e sugli schermi grandi a zoom largo, dove vivevano
+  di più (fino a circa 3400). Lo zoom più largo mostra un chilometro
+  attorno alla barca, poco più su uno schermo molto grande: nessuna
+  raffica sparisce sotto gli occhi. Deriva e rinascita stanno in `src/sim/raffiche.js`
+  (`derivaRaffiche`).
+  Con questo nulla dentro `passoLogico` legge più telecamera, zoom o
+  finestra: per un replay manca solo registrare i comandi.
+- **`test/raffiche.test.js`, tre collaudi.** Dieci minuti a 16×, a zoom
+  9 e a zoom 1,1, con 14 raffiche rinate: stessa barca e stesse raffiche
+  bit per bit (sul codice di prima falliva). Poi la regola del raggio — si
+  rinasce solo fuori, e sopravvento — e la deriva al 55% del vento.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

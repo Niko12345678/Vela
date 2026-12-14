@@ -48,18 +48,19 @@ fotogrammi irregolari, la barca è nello stesso punto allo stesso passo
 bit per bit (`test/passo.test.js`); prima il 16× andava a 5,9016 nodi
 contro 5,8934 dell'1× sulla stessa prova.
 
-**Resta una cosa prima di un replay vero: le raffiche rinascono attorno
-alla telecamera**, non attorno alla barca. `ventoPasso` ne ricrea una
-quando esce da `viewRadius()+2200`, e sia la telecamera (che insegue la
-barca con un `lerp` per fotogramma, in `draw`) sia `viewRadius` (zoom e
-finestra) sono disegno. Su una partita lunga, un browser più grande o un
-computer con più fotogrammi cambiano il momento in cui una raffica
-rinasce, e da lì il vento. I collaudi di oggi non lo vedono perché in un
-minuto nessuna raffica fa in tempo a uscire. Va legato a una distanza
-fissa dalla barca: è un piccolo cambio di gioco e merita il suo commit.
+**Le raffiche rinascono attorno alla barca.** Prima rinascevano oltre
+`viewRadius()+2200` dalla telecamera, cioè secondo zoom e finestra; ora
+oltre una distanza fissa dalla barca, `RAFFICHE_RAGGIO` = 2600 m, con
+deriva e rinascita in `src/sim/raffiche.js` (`derivaRaffiche`).
+`test/raffiche.test.js` naviga dieci minuti a zoom 9 e a zoom 1,1 e
+pretende la stessa barca e le stesse raffiche.
 
-Fatta questa, un replay è seme + comandi contati a passi, e il fantasma
-una rigiocata vera invece di un'interpolazione di posizioni.
+Con questo, nulla di quello che gira dentro `passoLogico` legge più
+telecamera, zoom o finestra: un replay è seme + comandi contati a passi.
+Per farlo davvero mancano la registrazione dei comandi — oggi `input()`
+legge i tasti premuti, e un replay dovrebbe leggerli da un registro — e
+un posto dove tenerla; il fantasma, invece di interpolare posizioni,
+diventerebbe una seconda barca che rigioca quel registro.
 
 ## 3. HUD in DOM
 
