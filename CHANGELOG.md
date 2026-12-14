@@ -10,36 +10,41 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Cambiato
-- **Le raffiche vengono dal seme, non più da `Math.random`.** La stessa
-  parola rifaceva già la stessa carta, la stessa giornata di vento e la
-  stessa marea, ma non le stesse raffiche: due partite con lo stesso seme
-  e gli stessi comandi finivano in posti diversi, perché il vento cambiava
-  sotto la barca. È il primo dei due pezzi che mancano a un replay fatto
-  di seme più comandi, e a un fantasma che sia una rigiocata vera.
-  Raffiche e tratteggi pescano ora da due flussi ricavati dal seme
-  (`flusso(seme, canale)` in `src/sim/caso.js`, con la stessa forma
-  "seme|canale" che meteo e marea usavano già). Separati apposta: i
-  tratteggi sono grafica, ne nascono quanti ne chiede la finestra, e se
-  pescassero dallo stesso flusso allargare il browser cambierebbe il vento.
-  `hashStr` e `mulberry32` passano in `src/sim/` identici, e la nascita di
-  una raffica in `src/sim/raffiche.js`, con l'ordine delle estrazioni di
-  sempre.
-  Resta un solo `Math.random`, `semeCasuale()`, che pesca la parola quando
-  il campo è vuoto: lì il caso è il punto. Il carattere delle raffiche non
-  cambia — stesse distribuzioni, stessi numeri pescati — cambia solo da
-  dove vengono.
-- **`test/seme.test.js`, cinque collaudi.** I valori di `hashStr` e
-  `mulberry32`, che firmano i codici di salvataggio già in giro; i flussi
-  per canale; le cinque estrazioni di una raffica; lo stesso seme che rifà
-  le stesse raffiche mentre i tratteggi non le toccano; e un minuto di
-  navigazione col vento vivo, rifatto due volte, **identico fino
-  all'ultima cifra**. Provati a rompere rimettendo `Math.random` sotto le
-  raffiche: diventano rossi.
-  Quel minuto è identico solo dopo aver azzerato l'orologio del gioco e
-  quello finto della harness: con l'orologio vero il primo fotogramma
-  cambia da una volta all'altra, e le due partite si separano alla quinta
-  cifra. È l'altro pezzo che manca, il passo fisso — scritto in
-  `docs/refactoring.md` insieme alle raffiche che rinascono attorno alla
-  telecamera, che sono il terzo.
+- **La simulazione avanza a passi fissi.** Fino a qui avanzava di quanto
+  diceva l'orologio del computer, tagliato in sottopassi che cambiavano
+  col ritmo: a 1× la fisica faceva passi da 1/120 di secondo, a 16× da
+  quasi 1/50. Due conseguenze. Il ritmo cambiava la barca: sulla stessa
+  prova il 16× andava a **5,9016 nodi** contro i 5,8934 dell'1× — poco,
+  ma non zero. E la stessa partita su due computer, o con un fotogramma
+  perso, non era la stessa partita: un replay non si poteva fare.
+  Ora il tempo vero va in un accumulatore e ne escono passi logici tutti
+  da **1/120 di secondo simulato** (`passoLogico`): il tempo vero decide
+  quanti passi, mai cosa fa un passo. 1/120 è il sottopasso che l'1× a
+  60 Hz usava già, quindi lì la fisica è la stessa; cambiano appena
+  autotimoniere e comandi, che girano ora a ogni passo invece che a ogni
+  fotogramma (5,8934 → 5,8933 nodi). Agli altri ritmi il passo è più fine
+  di prima, mai più grosso, e a 1×, 2×, 6× e 16× la barca è nello stesso
+  punto allo stesso passo **bit per bit**.
+  Nel passo è andato tutto quello che decide come va la barca; nel
+  fotogramma è rimasto quello che si guarda. Per questo `updateWind` si è
+  diviso in `ventoPasso` (raffiche) e `trattiAggiorna` (tratteggi).
+  Il disegno non è interpolato fra un passo e l'altro, di proposito: un
+  passo sposta la barca di qualche centimetro, sotto il pixel. Il costo
+  non si vede: a 16× una trentina di passi per fotogramma, e nel browser
+  lo script costa 2,1–2,2 ms per fotogramma contro i 2,2–2,5 di prima,
+  disegno compreso. La golden test resta verde senza toccare un valore
+  atteso; in quella sulla scala temporale 1×, 2× e 6× ora coincidono, e
+  il 16× si scosta di 0,004 nodi solo perché il collaudo si ferma a un
+  numero arrotondato di fotogrammi, cioè a un altro istante.
+  Resta una cosa prima di un replay vero: le raffiche rinascono attorno
+  alla **telecamera** e non alla barca, quindi dipendono da zoom e
+  finestra. Scritto in `docs/refactoring.md`.
+- **`test/passo.test.js`, tre collaudi.** Il ritmo non cambia la partita
+  (1×, 2× e 16× identici al passo 6000); fotogrammi irregolari — da 7 e
+  da 41 ms alternati, con un salto ogni tanto — non la cambiano nemmeno;
+  e il passo è sempre 1/120, col resto che aspetta il fotogramma dopo.
+  Il replay di `test/seme.test.js` non deve più azzerare l'orologio: le
+  due partite si confrontano al passo 7200, non al fotogramma 1800, ed è
+  più severo di prima.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

@@ -32,35 +32,34 @@ Prossimi pezzi, in ordine:
   `polarMemo1` e il Dijkstra possono seguire `polarSolve` quando
   smetteranno di leggere `world` direttamente.
 
-## 2. Passo fisso e PRNG seminato — fatto il seme
+## 2. Passo fisso e PRNG seminato — fatti tutti e due
 
-**Il seme è fatto.** `hashStr`, `mulberry32` e `flusso(seme, canale)`
-stanno in `src/sim/caso.js`; raffiche e tratteggi pescano da due flussi
-del seme della carta, separati perché i tratteggi — grafica, quanti ne
-chiede la finestra — non possano cambiare il vento. La nascita di una
-raffica è in `src/sim/raffiche.js`. L'unico `Math.random` rimasto è
-`semeCasuale()`, che pesca la parola quando il campo è vuoto: è il caso
-vero, e tutto il resto discende da lei. `test/seme.test.js` rifà un
-minuto di navigazione due volte e pretende l'identità fino all'ultima
-cifra.
+**Il seme.** `hashStr`, `mulberry32` e `flusso(seme, canale)` stanno in
+`src/sim/caso.js`; raffiche e tratteggi pescano da due flussi del seme
+della carta, separati perché i tratteggi — grafica, quanti ne chiede la
+finestra — non possano cambiare il vento. La nascita di una raffica è in
+`src/sim/raffiche.js`. L'unico `Math.random` rimasto è `semeCasuale()`,
+che pesca la parola quando il campo è vuoto.
 
-**Restano due cose prima di un replay vero**, e il collaudo le aggira
-apposta invece di nasconderle:
+**Il passo fisso.** `frame(now)` versa il tempo vero in un accumulatore e
+ne fa uscire passi logici da 1/120 s simulato (`passoLogico`); il tempo
+vero decide quanti passi, mai cosa fa un passo. A 1×, 2×, 6× e 16×, e con
+fotogrammi irregolari, la barca è nello stesso punto allo stesso passo
+bit per bit (`test/passo.test.js`); prima il 16× andava a 5,9016 nodi
+contro 5,8934 dell'1× sulla stessa prova.
 
-- **Il passo fisso.** `frame(now)` usa il `dt` dell'orologio vero, quindi
-  la stessa partita su due computer, o su uno solo con un fotogramma
-  perso, si separa. Serve un accumulatore a passo logico costante; va
-  fatto con la golden test sotto gli occhi, perché cambia quante volte e
-  con quale passo gira `physics()`.
-- **Le raffiche rinascono attorno alla telecamera**, non attorno alla
-  barca: `updateWind` ne ricrea una quando esce da `viewRadius()+2200`,
-  che dipende da zoom e dimensioni della finestra. Con un browser più
-  grande le raffiche vivono più a lungo, e la sequenza del vento cambia.
-  Va legato a una distanza fissa dalla barca, che è un piccolo cambio di
-  gioco e merita il suo commit.
+**Resta una cosa prima di un replay vero: le raffiche rinascono attorno
+alla telecamera**, non attorno alla barca. `ventoPasso` ne ricrea una
+quando esce da `viewRadius()+2200`, e sia la telecamera (che insegue la
+barca con un `lerp` per fotogramma, in `draw`) sia `viewRadius` (zoom e
+finestra) sono disegno. Su una partita lunga, un browser più grande o un
+computer con più fotogrammi cambiano il momento in cui una raffica
+rinasce, e da lì il vento. I collaudi di oggi non lo vedono perché in un
+minuto nessuna raffica fa in tempo a uscire. Va legato a una distanza
+fissa dalla barca: è un piccolo cambio di gioco e merita il suo commit.
 
-Fatte queste due, un replay è seme + log dei comandi, e il fantasma una
-rigiocata vera invece di un'interpolazione di posizioni.
+Fatta questa, un replay è seme + comandi contati a passi, e il fantasma
+una rigiocata vera invece di un'interpolazione di posizioni.
 
 ## 3. HUD in DOM
 

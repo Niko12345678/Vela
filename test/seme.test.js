@@ -62,21 +62,23 @@ test("la stessa navigazione, rifatta, è identica fino all'ultima cifra", async 
   // Due partite separate, stesso seme e stessi comandi, col vento vivo e le
   // raffiche accese: un minuto di gioco vero, disegno compreso.
   //
-  // `__now = last = 0` mette a zero l'orologio del gioco e quello finto
-  // della harness. Senza, il primo fotogramma dura quanto il tempo **vero**
-  // passato fra il caricamento e la sonda, e le due partite si separano
-  // alla quinta cifra; e anche allineati, partire da un istante diverso
-  // arrotonda diversamente ogni `+16,7` e sposta l'ultima. È l'ultima cosa che lega la simulazione all'orologio
-  // del computer, e la toglie il passo fisso (docs/refactoring.md, passo 2):
-  // fino ad allora questo collaudo misura il seme, non il ciclo.
+  // L'orologio non si tocca: il primo fotogramma dura quanto il tempo
+  // **vero** passato fra il caricamento e la sonda, quindi le due partite
+  // fanno un numero di passi diverso a ogni fotogramma. Col passo fisso non
+  // importa — si confrontano al passo 7200, non al fotogramma 1800 — ed è
+  // proprio quello che questo collaudo vuole vedere. Prima del passo fisso
+  // le due partite si separavano alla quinta cifra.
   const naviga = () => runInGame(`
     helpEl.classList.remove("on"); tut.on = false;
-    __now = 0; last = 0;
     meteoDin = true; newWorld("replay");
     game.auto = true; game.pilot = 2;
-    tick(1800);
-    report({ x: boat.x, y: boat.y, h: boat.h, vx: boat.vx, vy: boat.vy, t: game.t,
-             raffiche: gusts.map(g => [g.x, g.y]) });
+    passiFatti = 0; passoAcc = 0;
+    const passo = passoLogico; let foto = null;
+    passoLogico = dt => { passo(dt); if (passiFatti === 7200) foto = {
+      x: boat.x, y: boat.y, h: boat.h, vx: boat.vx, vy: boat.vy, t: game.t,
+      raffiche: gusts.map(g => [g.x, g.y]) }; };
+    while (!foto) tick(1);
+    report(foto);
   `);
   const [uno, due] = [await naviga(), await naviga()];
   assert.ok(uno.t > 50, `il tempo deve essere passato davvero (t = ${uno.t})`);

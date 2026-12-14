@@ -935,7 +935,11 @@ function spawnStreak(anywhere){
   }
   return {x,y,dx:d.x,dy:d.y,len:20,b:0,spd:windBase,ph:rngTratti()};
 }
-function updateWind(dt){
+/* Il vento che si muove è diviso in due, perché vive in due tempi diversi.
+   Le raffiche sono simulazione: vanno alla deriva a ogni passo logico,
+   dentro `passoLogico`. I tratteggi sono disegno: si muovono una volta per
+   fotogramma, e quanti sono lo decide la finestra. */
+function ventoPasso(dt){
   shadeDir=dv(windDirBase+Math.PI);
   // raffiche alla deriva sottovento
   const gd=dv(windDirBase+Math.PI);
@@ -944,6 +948,8 @@ function updateWind(dt){
     g.x+=gd.x*windBase*0.55*dt; g.y+=gd.y*windBase*0.55*dt; g.life+=dt;
     if(Math.hypot(g.x-cam.x,g.y-cam.y)>viewRadius()+2200) gusts[i]=newGust(false);
   }
+}
+function trattiAggiorna(dt){
   // densità adattata all'inquadratura
   const R=viewRadius();
   const target=clamp(Math.round(R*R*0.0027*(0.55+streakVis*0.45)),80,460);
@@ -5188,22 +5194,51 @@ addEventListener("visibilitychange",()=>{if(document.hidden)salvaSessione();});
 // su schermo piccolo il menù aperto coprirebbe mezzo mare — in orizzontale
 // tutto: si parte col solo ☰, che è dove il telefono se lo aspetta
 if(innerWidth<640||innerHeight<560) toggleMenu();
+/* ── il passo fisso ──
+   La simulazione avanza a passi logici tutti uguali, 1/120 di secondo di
+   tempo simulato, qualunque sia il fotogramma. Prima avanzava di quanto
+   diceva l'orologio del computer, tagliato in sottopassi diversi a seconda
+   del ritmo: la stessa partita su due computer — o su uno con un
+   fotogramma perso — non era la stessa partita, e il 16× navigava con un
+   passo più grosso dell'1×. Ora il tempo vero decide solo **quanti** passi
+   fare, mai **cosa** fa un passo: un replay è seme più comandi, contati a
+   passi.
+
+   1/120 è il sottopasso che il ciclo usava già a 1× e 60 Hz, quindi lì non
+   cambia niente; agli altri ritmi il passo è più fine di prima, mai più
+   grosso. È anche abbastanza corto da non chiedere di interpolare il
+   disegno: un passo sposta la barca di qualche centimetro, sotto il pixel,
+   e un fotogramma con un passo in più o in meno non si vede. A 16× sono
+   una trentina di passi per fotogramma, e la fisica costa poco: lo misura
+   il collaudo.
+
+   Tutto quello che decide come va la barca sta in `passoLogico`; resta nel
+   fotogramma solo quello che si guarda — tratteggi, tutorial, avvisi. */
+const PASSO_LOGICO=1/120;
+let passoAcc=0, passiFatti=0;
+function passoLogico(dt){
+  game.t+=dt;
+  input(dt);
+  manovraUpdate(dt);         // prima dell'autotimoniere: se governa lei, l'altro non c'è
+  autopilot(dt);
+  ventoPasso(dt);
+  trimWindows();
+  physics(dt);
+  voyUpdate(dt);
+  pianoUpdate();
+  passiFatti++;
+}
 let last=performance.now();
 function frame(now){
   let dt=clamp((now-last)/1000,0,0.05);last=now;   // mai negativo: un timestamp anomalo faceva esplodere la fisica
   if(!game.paused && !chart.on && !helpEl.classList.contains("on") && !askEl.classList.contains("on")
      && !logEl.classList.contains("on") && !(carEl&&carEl.classList.contains("on"))){
     const sdt=dt*timeScale;                              // il tempo simulato scorre più in fretta
-    game.t+=sdt;
-    input(sdt);
-    manovraUpdate(sdt);        // prima dell'autotimoniere: se governa lei, l'altro non c'è
-    autopilot(sdt);
-    updateWind(sdt);
-    trimWindows();
-    const n=Math.max(2,Math.ceil(sdt/0.02)), sd=sdt/n;   // passi corti: la fisica resta stabile
-    for(let i=0;i<n;i++) physics(sd);
-    voyUpdate(sdt);
-    pianoUpdate();
+    passoAcc+=sdt;
+    // il margine evita che 2/60 diviso in quarti di 1/120 faccia tre passi
+    // e ne rimandi uno per un arrotondamento all'ultima cifra
+    while(passoAcc>=PASSO_LOGICO-1e-9){ passoAcc-=PASSO_LOGICO; passoLogico(PASSO_LOGICO); }
+    trattiAggiorna(sdt);
     tutUpdate(sdt);
     if(game.msgT>0)game.msgT-=dt;                        // gli avvisi durano in tempo reale
   }

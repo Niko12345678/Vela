@@ -11,12 +11,19 @@ della sessione → interfaccia della carriera → tutorial → ciclo.
 
 Sei cose da sapere prima di toccarlo:
 
-- **`frame(now)`**, in fondo al file, è l'unico punto in cui il tempo
-  avanza. `dt` è ritagliato in `[0, 0.05]` (il commento sul negativo è la
-  cicatrice di un bug vero), moltiplicato per `timeScale`, e la fisica gira
-  a sottopassi: `n = max(2, ceil(sdt/0.02))`. Ogni smorzamento scritto
-  dentro `physics` va quindi espresso **per unità di tempo**, mai per
-  sottopasso: è l'errore che ha bloccato la barca sugli scogli.
+- **Il tempo avanza a passi fissi.** `frame(now)`, in fondo al file,
+  ritaglia il `dt` vero in `[0, 0.05]` (il commento sul negativo è la
+  cicatrice di un bug vero), lo moltiplica per `timeScale` e lo versa in
+  un accumulatore; da lì escono passi logici tutti uguali da
+  `PASSO_LOGICO` = 1/120 s simulato, e ognuno è una chiamata a
+  `passoLogico(dt)`. Tutto quello che decide come va la barca — comandi,
+  manovra, autotimoniere, raffiche, fisica, traversata, punti di rotta —
+  sta **lì dentro**; nel fotogramma resta solo quello che si guarda
+  (tratteggi, tutorial, avvisi, disegno). Qualcosa di nuovo che cambia lo
+  stato del gioco va in `passoLogico`, o il replay smette di tornare.
+  Gli smorzamenti dentro `physics` restano espressi **per unità di
+  tempo**, mai per passo: è l'errore che ha bloccato la barca sugli
+  scogli, e il passo potrebbe cambiare ancora.
 - **Il ciclo si ferma da solo** quando c'è un pannello aperto (aiuto,
   carta, giornale, conferma) o `game.paused`.
 - **`windAt(x,y)`** è chiamata centinaia di migliaia di volte per

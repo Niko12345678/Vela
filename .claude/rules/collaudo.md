@@ -39,15 +39,19 @@ Tre modi di far avanzare il tempo, da tenere distinti:
 - `steady(twaDeg, {...})` (dalla stringa `STEADY`) — porta la barca a
   regime a rotta bloccata con `physics(0.02)` in un ciclo e restituisce i
   nodi. È la base dei test sul polare.
-- `physics(1/120)` chiamata in coppia, con `trimWindows()`,
-  `autopilot(1/60)` e `game.t += 1/60` a mano: replica il sottopasso del
-  ciclo reale quando serve controllo fine.
+- `passoLogico(PASSO_LOGICO)` — esattamente un passo del ciclo vero,
+  senza disegno: comandi, autotimoniere, raffiche, fisica, traversata. È
+  il modo giusto quando serve controllo fine. Le vecchie sonde che
+  chiamano `physics(1/120)` in coppia con `autopilot(1/60)` replicano il
+  ciclo di **prima** del passo fisso: funzionano, ma non sono più il ciclo.
 
-L'orologio finto parte da `performance.now()` vero, e il gioco prende
-`last` al caricamento: il primo fotogramma dura quanto il tempo reale
-passato prima della sonda. Un collaudo che pretende l'identità fra due
-partite deve azzerarli tutti e due (`__now = 0; last = 0;`), come fa
-`test/seme.test.js`.
+Il ciclo conta i passi in `passiFatti`. Un collaudo che confronta due
+partite le confronta **al passo N, non al fotogramma N**: il primo
+fotogramma dura quanto il tempo reale passato fra il caricamento e la
+sonda, quindi il numero di passi per fotogramma cambia da una volta
+all'altra, mentre quello che fa un passo no. Per fotografare la barca a
+un passo preciso si avvolge `passoLogico` (è una dichiarazione di
+funzione, si può riassegnare dalla sonda): vedi `test/passo.test.js`.
 
 Quasi tutti i test si costruiscono un `world` finto invece di caricare la
 carta, con una boa a `1e9` per tenerla fuori dai piedi.
