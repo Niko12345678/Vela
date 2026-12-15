@@ -9,28 +9,33 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 
 ## Non rilasciato
 
-### Cambiato
-- **Le raffiche rinascono attorno alla barca, non alla telecamera.** Una
-  raffica che si allontana viene sostituita da una nuova sopravvento, e
-  "si allontana" voleva dire oltre `viewRadius()+2200` dalla telecamera:
-  dipendeva da zoom e finestra. Era l'ultima cosa dentro il passo logico
-  che leggesse il disegno, e su una partita lunga bastava cambiare zoom
-  per avere un altro vento con lo stesso seme — provato: dieci minuti a
-  zoom 9 e a zoom 1,1 finivano con raffiche in posti diversi.
-  Ora il raggio è fisso, **2600 m dalla barca** (`RAFFICHE_RAGGIO`):
-  quanto valeva quella distanza su un desktop allo zoom iniziale (circa
-  2500), arrotondato in su. Su uno schermo normale il vento resta quello
-  di prima; cambia appena sui telefoni, dove le raffiche vivevano un po'
-  meno (circa 2370 m), e sugli schermi grandi a zoom largo, dove vivevano
-  di più (fino a circa 3400). Lo zoom più largo mostra un chilometro
-  attorno alla barca, poco più su uno schermo molto grande: nessuna
-  raffica sparisce sotto gli occhi. Deriva e rinascita stanno in `src/sim/raffiche.js`
-  (`derivaRaffiche`).
-  Con questo nulla dentro `passoLogico` legge più telecamera, zoom o
-  finestra: per un replay manca solo registrare i comandi.
-- **`test/raffiche.test.js`, tre collaudi.** Dieci minuti a 16×, a zoom
-  9 e a zoom 1,1, con 14 raffiche rinate: stessa barca e stesse raffiche
-  bit per bit (sul codice di prima falliva). Poi la regola del raggio — si
-  rinasce solo fuori, e sopravvento — e la deriva al 55% del vento.
+### Aggiunto
+- **Il registro dei comandi: la stessa partita, rifatta.** Col seme, il
+  passo fisso e le raffiche legate alla barca, una partenza più quello che
+  ha fatto il timoniere basta a rifare la navigazione cifra per cifra.
+  Ora quel "quello che ha fatto" viene scritto: è la base per un fantasma
+  che sia una rigiocata vera, e per rivedere una traversata.
+  Non si registrano i gesti — tastiera, rotella, dita, menù, consiglio di
+  rotta sono troppe strade, e dimenticarne una vorrebbe dire un rigioco che
+  diverge in silenzio — ma i **controlli** che i gesti cambiano: barra,
+  cavallino, scotte, terzaroli, vele, pilota, rotta impostata, regolazione
+  automatica, vento, mare facile, meteo, barca, la manovra in corso, il pad
+  del timone. All'inizio di ogni passo si guarda cosa è cambiato dalla fine
+  di quello prima: lì in mezzo la simulazione non gira, quindi l'ha fatto
+  il timoniere, da qualunque strada. Si scrive il valore esatto. In più i
+  tasti **tenuti**, che il passo legge mentre gira.
+  Un registro comincia a ogni partenza con una fotografia di tutto quello
+  che la simulazione legge — per questo `mulberry32` sa ora dire a che
+  punto è, senza cambiare un numero della sequenza. Pesa poco: quasi quattro
+  minuti simulati di comandi fitti stanno in 4 kB. Il costo non si misura
+  (0,447 ms per fotogramma a 16× nella harness contro 0,438).
+  `registroCorrente()` e `rigioca(reg)` per ora non hanno un pulsante:
+  dove tenerli e come guardarli viene dopo, insieme al fantasma.
+- **`test/registro.test.js`, sei collaudi.** Il più grosso registra una
+  partita che passa da tutte le strade di comando di oggi, cominciata a
+  metà, e la rigioca a 16× invece che a 4× con la tastiera vera che prova a
+  governare: identica fino all'ultima cifra, raffiche comprese. Provato a
+  rompere — una scotta tolta dai controlli, o la tastiera lasciata passare
+  durante il rigioco — e diventa rosso.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

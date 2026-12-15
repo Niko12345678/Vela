@@ -32,7 +32,7 @@ Prossimi pezzi, in ordine:
   `polarMemo1` e il Dijkstra possono seguire `polarSolve` quando
   smetteranno di leggere `world` direttamente.
 
-## 2. Passo fisso e PRNG seminato — fatti tutti e due
+## 2. Passo fisso, PRNG seminato, registro dei comandi — fatti
 
 **Il seme.** `hashStr`, `mulberry32` e `flusso(seme, canale)` stanno in
 `src/sim/caso.js`; raffiche e tratteggi pescano da due flussi del seme
@@ -55,12 +55,25 @@ deriva e rinascita in `src/sim/raffiche.js` (`derivaRaffiche`).
 `test/raffiche.test.js` naviga dieci minuti a zoom 9 e a zoom 1,1 e
 pretende la stessa barca e le stesse raffiche.
 
-Con questo, nulla di quello che gira dentro `passoLogico` legge più
-telecamera, zoom o finestra: un replay è seme + comandi contati a passi.
-Per farlo davvero mancano la registrazione dei comandi — oggi `input()`
-legge i tasti premuti, e un replay dovrebbe leggerli da un registro — e
-un posto dove tenerla; il fantasma, invece di interpolare posizioni,
-diventerebbe una seconda barca che rigioca quel registro.
+**Il registro dei comandi.** Una partenza più quello che ha fatto il
+timoniere rifà la navigazione cifra per cifra (sezione «registro dei
+comandi» di `game.js`, parte pura in `src/sim/registro.js`). Non registra i
+gesti ma i controlli che i gesti cambiano — barra, scotte, pilota, vento,
+barca, manovra… — guardando cosa è cambiato fra la fine di un passo e
+l'inizio del successivo, più i tasti tenuti che il passo legge mentre gira.
+Comincia a ogni partenza con una fotografia di tutto quello che la
+simulazione legge, generatori del caso compresi. `registroCorrente()` lo
+dà in JSON, `rigioca(reg)` lo rifà; `test/registro.test.js` registra una
+partita che passa da tutte le strade di comando e la rigioca identica a un
+altro ritmo, con la tastiera vera che prova a interferire.
+
+**Quello che manca è tutto sopra:** dove tenere i registri (il giornale di
+bordo è il posto naturale: il miglior tempo di una traversata potrebbe
+portarsi dietro il suo registro), come guardarli, e il fantasma — una
+seconda barca che rigioca un registro accanto a quella vera, invece
+dell'interpolazione di posizioni di oggi. Per il fantasma serve che la
+simulazione sappia far girare **due** barche: oggi `physics()` scrive su
+`boat`, che è una sola.
 
 ## 3. HUD in DOM
 

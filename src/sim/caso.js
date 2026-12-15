@@ -18,14 +18,20 @@ export function hashStr(s){
 
 /* Mulberry32: un generatore piccolo e veloce, più che sufficiente per un
    gioco. Restituisce una funzione che a ogni chiamata dà un numero in
-   [0, 1), come Math.random. */
+   [0, 1), come Math.random.
+
+   `.stato()` dice a che punto è: `mulberry32(f.stato())` riprende la
+   sequenza esattamente da lì. Serve al registro dei comandi, che fotografa
+   la partita a metà e deve poterla rifare — raffiche comprese. */
 export function mulberry32(a){
-  return function(){
+  const f = function(){
     a |= 0; a = a + 0x6D2B79F5 | 0;
     let t = Math.imul(a ^ a >>> 15, 1 | a);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
+  f.stato = () => a;
+  return f;
 }
 
 /* Un flusso di numeri per un uso solo, ricavato dal seme della carta.

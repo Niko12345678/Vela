@@ -11,3 +11,4 @@ export * from "./vele.js";
 export * from "./polare.js";
 export * from "./caso.js";
 export * from "./raffiche.js";
+export * from "./registro.js";
