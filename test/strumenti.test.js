@@ -215,3 +215,24 @@ test("la scaletta dei ritmi e la tendina del menù dicono la stessa cosa", async
   assert.ok(scelta && parseFloat(scelta[1]) === r.ora,
     "e quella selezionata è il ritmo con cui parte il gioco");
 });
+
+/* Il canvas non supera i pixel di un 1440p sugli schermi ad alta densità:
+   è il riempimento che costa, e un 4K a scala 150% o 200% non teneva i 60
+   fotogrammi. Sotto la densità 1 però non si scende, perché allargare un
+   canvas piccolo costa più che disegnarne uno grande. */
+test("sugli schermi 4K ad alta densità il canvas resta entro i pixel di un 1440p", async () => {
+  const r = await runInGame(`
+    const prova = (w, h, d) => {
+      globalThis.innerWidth = w; globalThis.innerHeight = h; globalThis.devicePixelRatio = d;
+      resize();
+      return [cv.width, cv.height, cv.style.width];
+    };
+    report({ k4_150: prova(2560, 1440, 1.5), k4_200: prova(1920, 1080, 2),
+             k4_100: prova(3840, 2160, 1), hd_2: prova(1280, 720, 2), hd_1: prova(1920, 1080, 1) });
+  `);
+  assert.deepEqual(r.k4_150, [2560, 1440, "2560px"], "4K a 150%: un pixel per pixel CSS");
+  assert.deepEqual(r.k4_200, [2560, 1440, "1920px"], "4K a 200%: tetto di 2560×1440");
+  assert.deepEqual(r.k4_100, [3840, 2160, "3840px"], "4K a 100%: mai sotto la densità 1");
+  assert.deepEqual(r.hd_2, [2560, 1440, "1280px"], "un 720p a 200% resta nitido: è sotto il tetto");
+  assert.deepEqual(r.hd_1, [1920, 1080, "1920px"], "un 1080p normale non cambia");
+});

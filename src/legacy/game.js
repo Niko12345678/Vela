@@ -65,73 +65,12 @@ function mkIsland(pts,name){
   return {n:name||"",l:null,p:pts,x0,y0,x1,y1,hw};
 }
 
-/* Distanza con segno dalla costa: positiva a terra, negativa in mare.
-   Serve sia per l'incaglio sia per posizionare le boe.
-
-   Un'isola oltre `LAND_VISTA` dal proprio riquadro non viene nemmeno
-   guardata, e questo rende il numero **esatto solo da vicino**: sotto i
-   400 m nessuna costa può sfuggire, sopra il valore è quello dell'isola
-   che si è vista, non della più vicina in assoluto. Chi lo usa come
-   distanza vera — e non solo per dire "qui c'è terra" — deve fermarsi lì:
-   fidarsene alla larga ha già fatto passare una rotta consigliata sopra
-   uno scoglio.                                                          */
-const LAND_VISTA=400;
-function landDepth(islands,x,y){
-  let best=-1e9;
-  for(const is of islands){
-    if(x<is.x0-LAND_VISTA||x>is.x1+LAND_VISTA||
-       y<is.y0-LAND_VISTA||y>is.y1+LAND_VISTA) continue;
-    const p=is.p, n=p.length>>1;
-    let d2=1e18, inside=false;
-    for(let i=0,j=n-1;i<n;j=i++){
-      const xi=p[2*i],yi=p[2*i+1],xj=p[2*j],yj=p[2*j+1];
-      if((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) inside=!inside;
-      const dx=xj-xi, dy=yj-yi;
-      let t=((x-xi)*dx+(y-yi)*dy)/(dx*dx+dy*dy||1);
-      t=t<0?0:(t>1?1:t);
-      const ax=x-(xi+t*dx), ay=y-(yi+t*dy), dd=ax*ax+ay*ay;
-      if(dd<d2) d2=dd;
-    }
-    const v=(inside?1:-1)*Math.sqrt(d2);
-    if(v>best) best=v;
-  }
-  return best;
-}
-/* Direzione del mare aperto: gradiente della distanza dalla costa. */
-function seaward(islands,x,y,e){
-  e=e||4;
-  const gx=landDepth(islands,x+e,y)-landDepth(islands,x-e,y);
-  const gy=landDepth(islands,x,y+e)-landDepth(islands,x,y-e);
-  const L=Math.hypot(gx,gy)||1;
-  return {x:-gx/L,y:-gy/L};
-}
-
-/* Ombra di vento. Una costa alta ferma il vento per chilometri sottovento:
-   nel Ionio vero è la cosa che decide una traversata. Per poterlo calcolare
-   centinaia di volte per fotogramma approssimo ogni terra con pochi dischi,
-   e proietto da ciascuno un cono che si allarga e si esaurisce col tempo.  */
-function buildShade(islands){
-  const shade=[];
-  for(const is of islands){
-    const mn=Math.min(is.x1-is.x0,is.y1-is.y0);
-    const step=Math.max(80,mn/5);
-    let got=0;
-    for(let x=is.x0;x<=is.x1;x+=step)
-      for(let y=is.y0;y<=is.y1;y+=step){
-        const d=landDepth([is],x,y);
-        if(d>step*0.35){
-          const r=Math.min(d,step*1.5);
-          shade.push({x,y,r,L:r*6.5+420});
-          got++;
-        }
-      }
-    if(!got){                                   // isolotti: un disco solo
-      const r=Math.max(45,mn/2);
-      shade.push({x:(is.x0+is.x1)/2,y:(is.y0+is.y1)/2,r,L:r*6.5+420});
-    }
-  }
-  return shade;
-}
+/* Costa e ombra di vento stanno in src/sim/costa.js, pure: prendono le
+   isole come argomento. Qui restano i nomi di sempre. */
+const LAND_VISTA=SIM.LAND_VISTA;
+function landDepth(islands,x,y){ return SIM.landDepth(islands,x,y); }
+function seaward(islands,x,y,e){ return SIM.seaward(islands,x,y,e); }
+function buildShade(islands){ return SIM.buildShade(islands); }
 
 /* ── le correnti di marea ──
    Una corrente non è vento: non ti spinge, ti **porta**. La barca continua
@@ -375,28 +314,12 @@ let streakVis=1;   // visibilità dei tratteggi del vento
    sotto. */
 let meteoDin=false;
 let meteoFasi=[0,0];
-/* Quanto resta del vento di riferimento nel cuore della notte, e quanto
-   ne fa la brezza al culmine del pomeriggio. Sono più vicini a 1 di quanto
-   verrebbe da scrivere, e il motivo è che **si moltiplicano con le
-   raffiche**: col cursore su 7 m/s una raffica piena vale già il 45% in
-   più, e un culmine a 1,40 portava il pomeriggio a 27 nodi da un cursore
-   che ne dichiarava 13. A quel punto la barca a tutto ferro non vira più —
-   provato, 37 secondi o la panne — e chi aveva impostato «7» non capiva
-   perché. A 1,26 il peggio che può capitare sono 25 nodi, che è una brezza
-   forte ma governabile, e con una mano di terzaroli si vira in nove
-   secondi. La media della giornata resta quella del cursore. */
-const METEO_MIN=0.78;
-const METEO_MAX=1.26;
-const METEO_ROT=20*D2R;        // di quanto gira la brezza fra la notte e il pomeriggio
-const METEO_REGIME=15*D2R;     // e di quanto la fa girare il regime, in giorni
+const {METEO_MIN,METEO_MAX,METEO_ROT,METEO_REGIME}=SIM;   // il perché dei numeri è in src/sim/vento.js
 function meteoSemina(seedStr){
   const rng=mulberry32(hashStr(String(seedStr)+"|meteo"));
   meteoFasi=[rng()*TAU,rng()*TAU];
 }
-/* La brezza del momento: 0 nel cuore della notte, 1 al culmine. Sale col
-   sole a partire dalle otto e si spegne verso le dieci di sera — non è
-   astronomia, è la forma che ha una giornata di vento in Mediterraneo. */
-const meteoBrezza=h=>Math.max(0,Math.sin(Math.PI*(h-8)/14));
+const meteoBrezza=SIM.brezza;     // la forma della giornata: src/sim/vento.js
 /* Scala del tempo: tutto accelera insieme, le proporzioni restano. La
    scaletta è la stessa della tendina «Ritmo» del menù e dei tasti + e −,
    così i due comandi non si contraddicono; `0` riporta al tempo reale.
@@ -489,17 +412,8 @@ let shadeDir={x:0,y:1};     // direzione in cui soffia, aggiornata una volta per
    vezzo: è quello che rende possibile la previsione, che non è una stima
    ma la stessa formula valutata più avanti, ed è esatta. */
 function ventoAl(t){
-  let from=windDirBase+Math.sin(t*0.07)*6*D2R+Math.sin(t*0.021+1.7)*4*D2R;
-  let spd=windBase*(1+0.07*Math.sin(t*0.12+0.6));
-  if(meteoDin){
-    const h=oraHDi(t), br=meteoBrezza(h);
-    spd*=METEO_MIN+(METEO_MAX-METEO_MIN)*br;
-    // la brezza ruota col sole; il regime la porta a spasso in giorni
-    from+=METEO_ROT*Math.sin((h-14)/24*TAU)
-         +METEO_REGIME*Math.sin(t/(GIORNO*3)*TAU+meteoFasi[0])
-         +METEO_REGIME*0.55*Math.sin(t/(GIORNO*7)*TAU+meteoFasi[1]);
-  }
-  return {from:norm(from),spd};
+  return SIM.ventoDiFondo(t,windBase,windDirBase,
+    meteoDin?{ora:oraHDi(t),fasi:meteoFasi,giorno:GIORNO}:null);
 }
 let ventoT=NaN, ventoB=NaN, ventoD=NaN, ventoM=null, ventoFrom=0, ventoSpd=0;
 function ventoBase(){
@@ -508,35 +422,12 @@ function ventoBase(){
   const v=ventoAl(game.t);                 // una volta per fotogramma, non per campione
   ventoFrom=v.from; ventoSpd=v.spd;
 }
+/* Il vento in un punto: quello di fondo, più raffiche e ombra delle terre.
+   Il conto sta in src/sim/vento.js (`ventoLocale`); qui si passa quello
+   che il gioco tiene in variabili sue. */
 function windAt(x,y){
   ventoBase();
-  let from=ventoFrom, spd=ventoSpd;
-  for(const g of gusts){
-    const d=Math.hypot(x-g.x,y-g.y);
-    if(d<g.r){const k=Math.cos(d/g.r*Math.PI/2); spd*=1+g.s*k; from+=g.sh*k;}
-  }
-  if(world&&world.shade){
-    const dx0=shadeDir.x, dy0=shadeDir.y;
-    let sh=0, lift=0;
-    for(const c of world.shade){
-      const dx=x-c.x, dy=y-c.y;
-      const along=dx*dx0+dy*dy0;
-      if(along<=0||along>c.L) continue;
-      const across=Math.abs(-dx*dy0+dy*dx0);
-      const w=c.r+along*0.22;
-      if(across>w*1.35) continue;
-      if(across<w){
-        const v=(1-across/w)*(1-along/c.L);
-        if(v>sh) sh=v;
-      }else{
-        const v=(1-(across-w)/(w*0.35))*(1-along/c.L);   // ai bordi il vento accelera
-        if(v>lift) lift=v;
-      }
-    }
-    if(sh>0) spd*=1-0.80*Math.pow(sh,0.75);
-    else if(lift>0) spd*=1+0.14*lift;
-  }
-  return {from:norm(from),spd};
+  return SIM.ventoLocale(ventoFrom,ventoSpd,gusts,world&&world.shade,shadeDir,x,y);
 }
 
 /* ══════════════════ fisica ══════════════════ */
@@ -559,190 +450,21 @@ function trimWindows(){
 const trimState=SIM.trimState;   // non dipende dalla barca
 function sailAback(beta,trim){ return SIM.sailAback(K,beta,trim); }
 
+/* La fisica della barca sta in src/sim/fisica.js (`passo`): vele, scafo,
+   timone, corrente, incaglio, limite della carta. Qui le si passa quello
+   che sta fuori dalla barca — il vento e la corrente dove si trova, il
+   fondo, gli avvisi — e restano le due cose che sono del gioco e non della
+   barca: la scia che si disegna e il percorso fra le boe. */
 function physics(dt){
-  const w=windAt(boat.x,boat.y);
-  const wv=dv(w.from+Math.PI);
-  const Ax=wv.x*w.spd-boat.vx, Ay=wv.y*w.spd-boat.vy;     // vento apparente (verso cui soffia)
-  const As=Math.hypot(Ax,Ay);
-  const flow=angOf(Ax,Ay);
-  const beta=norm(norm(flow+Math.PI)-boat.h);             // angolo vento apparente / prua
-  const sgn=beta>=0?1:-1, ab=Math.abs(beta);
-  boat.beta=beta;
-  if(game.auto){
-    boat.trim=boat.wM.opt;
-    if(!boat.jibBack) boat.jib=boat.wJ.opt;
-  }
-
-  const m=sailAero(beta,boat.trim,false);
-  const jibUp=boat.spi||!boat.jibFurled;
-  const backed=boat.jibBack&&jibUp&&!boat.spi;
-  const headArea=boat.spi?K.SAIL_SPI:K.SAIL_JIB;
-  const j = backed ? sailAback(beta,boat.jib) : sailAero(beta,boat.jib,true);
-  boat.aoa=m.alpha; boat.aoaJ=j.alpha;
-  boat.stM=trimState(beta,boat.trim,boat.wM,false);
-  boat.stJ=boat.spi?(boat.spiLimp?"sventato":trimState(beta,boat.jib,boat.wJ,false))
-           :(boat.jibFurled?"avvolto":trimState(beta,boat.jib,boat.wJ,backed));
-  boat.luff=1-m.luff; boat.luffJ=jibUp?1-j.luff:0;
-
-  // il fiocco resta coperto dalla randa alle andature portanti,
-  // a meno che non lo si porti dall'altro lato: a farfalla
-  boat.butterfly = jibUp && !boat.spi && !backed && ab>145*D2R && boat.jib>62*D2R;
-  let jibEff;
-  if(boat.spi){
-    // lo spinnaker si gonfia solo con il vento abbastanza aperto, e resta
-    // molto meno coperto dalla randa perché lavora proiettato fuori bordo
-    jibEff=clamp((ab-60*D2R)/(26*D2R),0,1);
-    jibEff*=ab<115*D2R?1:lerp(1,0.78,clamp((ab-115*D2R)/(65*D2R),0,1));
-    boat.spiLimp=ab<66*D2R;
-  }else{
-    jibEff = ab<105*D2R ? 1 : lerp(1,0.34,clamp((ab-105*D2R)/(70*D2R),0,1));
-    if(boat.butterfly) jibEff=0.95;
-    if(backed) jibEff=1;
-    if(!jibUp) jibEff=0;
-    boat.spiLimp=false;
-  }
-  // effetto solco: le due vele ben regolate insieme rendono più della somma
-  const inGroove=x=>x>7*D2R&&x<26*D2R;
-  const slot=(jibUp&&!backed&&!boat.spi&&inGroove(m.alpha)&&inGroove(j.alpha))?1.08:1;
-
-  const q=As*As;
-  const mainArea=K.SAIL_MAIN*K.REEF[boat.reef];
-  const Lm=q*mainArea*m.CL*slot, Dm=q*mainArea*m.CD;
-  const Lj=q*headArea*j.CL*jibEff, Dj=q*headArea*j.CD*jibEff;
-  const ld=dv(flow+sgn*Math.PI/2), fd=dv(flow);
-  const fwd=dv(boat.h), lat=dv(boat.h+Math.PI/2);
-  const proj=(L,D)=>{
-    const Fx=L*ld.x+D*fd.x, Fy=L*ld.y+D*fd.y;
-    return {f:Fx*fwd.x+Fy*fwd.y, l:Fx*lat.x+Fy*lat.y};
-  };
-  const Fm=proj(Lm,Dm), Fj=proj(Lj,Dj);
-  let Ff=Fm.f+Fj.f, Fl=Fm.l+Fj.l;
-
-  // momento di imbardata: la randa tira a poppavia del centro di deriva
-  // (fa orzare), il fiocco a proravia (fa puggiare)
-  const Tm=Fm.l*K.ARM_M, Tj=Fj.l*K.ARM_J;
-  boat.balance=clamp((Tj-Tm)*sgn/(Math.abs(Tm)+Math.abs(Tj)+40),-1,1);
-
-  const heelT=clamp(Math.abs(Fl)/K.STIFF,0,1);
-  boat.heel=lerp(boat.heel,clamp(Fl/K.STIFF,-1,1),1-Math.exp(-3*dt));
-  const spill=1-0.35*heelT*heelT;                            // troppo sbandata = vento sfogato
-  Ff*=spill; Fl*=spill;
-
-  let vf=boat.vx*fwd.x+boat.vy*fwd.y, vl=boat.vx*lat.x+boat.vy*lat.y;
-  const x=Math.pow(Math.abs(vf)/K.VHULL,12), wave=1+K.WAVE*x/(1+x);   // muro dell'onda
-  const Hf=-Math.sign(vf)*K.HULL_F*vf*vf*wave-K.LIN_F*vf;
-  const Hl=-Math.sign(vl)*K.HULL_L*vl*vl-K.LIN_L*vl;
-  const drag=boat.grounded>0?0.55:1;                          // incagliato: si striscia
-  vf+=(Ff*drag+Hf)/K.MASS*dt;
-  vl+=(Fl*drag+Hl)/K.MASS*dt;
-  boat.vx=vf*fwd.x+vl*lat.x; boat.vy=vf*fwd.y+vl*lat.y;
-
-  // ─ barra: la pala insegue il comando con la sua inerzia
-  boat.rudder+=(boat.rudderCmd-boat.rudder)*(1-Math.exp(-dt/0.30));
-  /* Le vele imbardano; alle andature veloci lo scafo tiene la rotta molto
-     meglio. Senza abbrivio la deriva non ha presa: la barca scarroccia
-     invece di ruotare. Il fiocco a collo fa eccezione, perché spinge la
-     prua di forza anche da fermo.
-
-     Il secondo fattore ripara una sproporzione. Rallentando, il timone
-     perdeva presa molto più in fretta delle vele — `rEff` qui sotto è
-     lineare in `vf` a partire da zero, mentre questo pavimento a 0,20 e il
-     denominatore di `yawSail` rendevano l'orza velica *relativamente più
-     forte* man mano che la barca si fermava. Dimezzando l'andatura il
-     timone perdeva un fattore sei e le vele uno e mezzo: sotto i due
-     decimi di metro al secondo la barra a tutta banda non pareggiava
-     nemmeno l'orza, e la panne diventava una buca da cui non si risaliva
-     perché ogni tentativo di governare era già perso in partenza.
-     Ora anche le vele mollano la presa quando la barca si ferma. Sopra i
-     0,9 m/s vale esattamente 1, e lì sta tutto quello che il collaudo
-     misura: il minimo in ogni scenario della golden è 1,007. */
-  const yawSpd=backed?1:clamp(0.20+Math.abs(vf)*0.55,0,1)*clamp(Math.abs(vf)/0.9,0,1);
-  const yawSail=(Tj-Tm)*K.YAW*assist*yawSpd/(1+Math.abs(vf)*0.35);
-  boat.yawSail=yawSail*R2D;   // °/s dovuti alle sole vele
-  // La pala morde in proporzione all'acqua che le scorre sopra: con abbrivio
-  // la barca risponde bene, quasi ferma non risponde quasi per niente.
-  const av=Math.abs(vf), sv=Math.sign(vf);
-  const rEff=sv*(Math.min(av,3.6)+1.0*clamp((av-0.7)/0.5,0,1));
-  const yawTgt=boat.rudder*rEff*K.RUDDER+yawSail;
-  boat.yawRate+=(yawTgt-boat.yawRate)*(1-Math.exp(-dt/K.YAWTAU));   // massa che ruota
-  boat.h=norm(boat.h+boat.yawRate*dt);
-
-  // il fiocco a collo si libera da solo quando la prua è caduta
-  if(backed && ab>65*D2R && Math.hypot(boat.vx,boat.vy)>1.0){
-    boat.jibBack=false; say("Prua caduta — fiocco liberato");
-  }
-  /* Riconosce la panne e suggerisce la manovra. Due strette rispetto a prima,
-     entrambe per lo stesso motivo: «lento» non è «in panne». I 52° erano
-     larghissimi — a mezza bolina, con una raffica caduta, ci si finiva dentro
-     senza esserci — e soprattutto la barca che *sta accelerando* non è ferma,
-     è solo partita da poco. Da qui il confronto con la velocità del passo
-     prima: se sta guadagnando, il cronometro della panne non parte. */
-  /* Troppa tela. Il gioco lo sapeva già — la barca si corica, straorza e
-     smette di virare — ma non lo diceva a nessuno, e chi non conosce le
-     barche legge quel comportamento come «la barca non funziona» invece
-     che come «riduci». Da quando il vento rinforza col pomeriggio la
-     differenza si sente eccome: la stessa uscita che al mattino era
-     tranquilla, alle tre non vira più.
-     La soglia è misurata, non scelta: lo sbandamento dello sloop passa
-     0,62 di bolina intorno ai 13 m/s a tutto ferro, che è esattamente il
-     vento a cui la virata comincia a non riuscire; con due mani a 16 m/s
-     resta sotto, quindi l'avviso tace appena hai fatto quello che dice. */
-  if(Math.abs(boat.heel)>0.62 && boat.reef<K.REEF.length-1) boat.sbanda+=dt;
-  else boat.sbanda=0;
-  if(boat.sbanda>4 && game.msgT<=0){
-    boat.sbanda=0;                                   // e non lo ripete di continuo
-    say("Troppa tela per questo vento — X per terzarolare: si va più forte e si torna a virare");
-  }
-  const spNow=Math.hypot(boat.vx,boat.vy);
-  const accelera=spNow>boat.spPrec+1e-4;
-  boat.spPrec=spNow;
-  if(spNow<0.35 && ab<40*D2R && !accelera){
-    boat.stuck+=dt;
-    if(boat.stuck>3 && game.msgT<=0)
-      say(jibUp?"In panne — premi B: fiocco a collo per far cadere la prua":"In panne — issa il fiocco (F) e mettilo a collo (B)");
-  } else boat.stuck=0;
-  /* ─ velocità sull'acqua e velocità sul fondo ─
-     Questa è l'unica riga che la corrente tocca, e non è una scorciatoia:
-     è dove sta davvero la differenza. `boat.vx/vy` è la velocità **rispetto
-     all'acqua**, ed è la grandezza giusta ovunque venga usata sopra — il
-     vento apparente si calcola su di lei, le resistenze dello scafo pure
-     perché è l'acqua che frena, e la presa del timone anche, perché è
-     l'acqua che scorre sulla pala. Metterci dentro la corrente vorrebbe
-     dire contarla due volte, e la barca sentirebbe un vento che non c'è.
-     Quello che la corrente sposta è **dove finisci**: l'acqua intera si
-     muove, e con lei la barca. Da qui la scia che esce diversa dalla prua
-     molto più di quanto faccia lo scarroccio, e i due numeri distinti
-     sugli strumenti. */
-  const cu=correnteAt(boat.x,boat.y);
-  boat.cx=cu.x; boat.cy=cu.y;                 // per gli strumenti e la carta
-  boat.x+=(boat.vx+cu.x)*dt; boat.y+=(boat.vy+cu.y)*dt;
-
-  // boma e fiocco sul lato sottovento (a farfalla, o a collo sopravvento)
-  if(ab>4*D2R) boat.boomSide=sgn;
-  boat.jibSide=(boat.butterfly||backed)?-boat.boomSide:boat.boomSide;
-  const tgtM=Math.PI+boat.trim*boat.boomSide, tgtJ=Math.PI+boat.jib*boat.jibSide;
-  boat.boomDraw+=norm(tgtM-boat.boomDraw)*(1-Math.exp(-9*dt));
-  boat.jibDraw +=norm(tgtJ-boat.jibDraw )*(1-Math.exp(-7*dt));
-
-  // ─ collisione con la terra
-  const dep=landDepth(world.islands,boat.x,boat.y);
-  if(dep>-K.PESCAGGIO){
-    const nv=seaward(world.islands,boat.x,boat.y);
-    const nx=nv.x, ny=nv.y;
-    boat.x+=nx*(dep+K.PESCAGGIO)*Math.min(1,dt*10); boat.y+=ny*(dep+K.PESCAGGIO)*Math.min(1,dt*10);
-    const into=boat.vx*nx+boat.vy*ny;
-    if(into<0){boat.vx-=into*nx*1.6;boat.vy-=into*ny*1.6;}
-    const kd=Math.exp(-2.2*dt); boat.vx*=kd; boat.vy*=kd;   // attrito sul fondo, indipendente dal passo
-    if(boat.grounded<=0) say("Incagliato! Lasca le vele e vira per liberarti");
-    boat.grounded=0.8;
-    boat.gtime+=dt;
-  } else {boat.grounded=Math.max(0,boat.grounded-dt); boat.gtime=Math.max(0,boat.gtime-dt*2);}
-
-  // ─ limite del mondo
-  const R=world.size*0.52, d0=Math.hypot(boat.x,boat.y);
-  if(d0>R){const k=(d0-R)/220;
-    boat.vx-=boat.x/d0*k*dt*30; boat.vy-=boat.y/d0*k*dt*30;
-    if(game.msgT<=0) say("Fuori dalle acque della carta — rientra");}
+  SIM.passo(K,boat,{
+    vento:windAt(boat.x,boat.y),
+    corrente:correnteAt(boat.x,boat.y),
+    fondo:(x,y)=>landDepth(world.islands,x,y),
+    versoMare:(x,y)=>seaward(world.islands,x,y),
+    raggio:world.size*0.52,
+    auto:game.auto, assist,
+    avvisa:say, puoAvvisare:()=>game.msgT<=0
+  },dt);
 
   // ─ scia
   const sp=Math.hypot(boat.vx,boat.vy);
@@ -1453,16 +1175,16 @@ function manopolaDisegna(m){
   const v=m.leggi(), corsa=m.corsa(), W=m.finestra(), st=m.stato();
   const u=corsa>0?clamp(v/corsa,0,1):0;
   const spenta=st==="avvolto"||st==="collo"||st==="sventato";
-  const firma=[lato,DPR,m.nome(),u.toFixed(5),st,game.auto?1:0,m.presa?1:0,
+  const firma=[lato,DPR_PICCOLI,m.nome(),u.toFixed(5),st,game.auto?1:0,m.presa?1:0,
                W?(W.lo+","+W.hi+","+W.opt+","+W.maxT):""].join("|");
   if(firma===m.firma)return;
   m.firma=firma;
-  if(el.width!==Math.round(lato*DPR)){
-    el.width=Math.round(lato*DPR);el.height=Math.round(lato*DPR);
+  if(el.width!==Math.round(lato*DPR_PICCOLI)){
+    el.width=Math.round(lato*DPR_PICCOLI);el.height=Math.round(lato*DPR_PICCOLI);
     el.style.width=lato+"px";el.style.height=lato+"px";
   }
   const g=el.getContext("2d");
-  g.setTransform(DPR,0,0,DPR,0,0);
+  g.setTransform(DPR_PICCOLI,0,0,DPR_PICCOLI,0,0);
   g.clearRect(0,0,lato,lato);
   const cx=lato/2, cy=lato/2, R=lato/2-1;
   const A=q=>(MANO_A0+MANO_ARC*clamp(q,0,1))*D2R;
@@ -1643,11 +1365,27 @@ cv.addEventListener("pointerup",cartaSu);
 cv.addEventListener("pointercancel",cartaSu);
 cv.addEventListener("pointerleave",e=>{tocchi.delete(e.pointerId);if(tocchi.size<2)pizzico=null;
   chart.drag=null;cliccoCarta=null;chart.mx=0;});
-let VW=0,VH=0,DPR=1;
+/* Quanti pixel veri ha il canvas. Il disegno costa in proporzione ai
+   pixel da riempire, non a quello che c'è sopra: su uno schermo 4K —
+   3840×2160, sia a scala 100% sia a 150% o 200% — sono 8,3 milioni per
+   fotogramma, il triplo di un 1440p, e lì il gioco non teneva i 60
+   fotogrammi (misurato: 35 a 2560×1440 con densità 2, contro 60 a
+   1920×1080). Oltre `CANVAS_PIXEL` si rinuncia alla densità alta e si
+   disegna a una risoluzione più bassa, che il browser allarga: l'immagine
+   è appena più morbida.
+   Mai sotto un pixel per pixel CSS, però: provato, un canvas più piccolo
+   della finestra che il browser deve allargare costa *più* di uno grande
+   quanto lei (4K a scala 100%: 55 fotogrammi così, 28 rimpicciolito).
+   Quindi il tetto morde solo sugli schermi ad alta densità — un 4K a 150%
+   o 200%, un portatile a 200% — e passa da 38–45 a 60 fotogrammi; sugli
+   altri non cambia niente. */
+const CANVAS_PIXEL=2560*1440;
+let VW=0,VH=0,DPR=1,DPR_PICCOLI=1;   // i canvas piccoli (le rotelle) costano poco: restano nitidi
 function resize(){
-  DPR=Math.min(devicePixelRatio||1,2);
   VW=innerWidth;VH=innerHeight;
-  cv.width=VW*DPR;cv.height=VH*DPR;cv.style.width=VW+"px";cv.style.height=VH+"px";
+  DPR_PICCOLI=Math.min(devicePixelRatio||1,2);
+  DPR=Math.min(DPR_PICCOLI,Math.max(1,Math.sqrt(CANVAS_PIXEL/Math.max(1,VW*VH))));
+  cv.width=Math.round(VW*DPR);cv.height=Math.round(VH*DPR);cv.style.width=VW+"px";cv.style.height=VH+"px";
 }
 addEventListener("resize",resize);resize();
 
@@ -2845,211 +2583,26 @@ function drawPiano(z){
 }
 
 /* ══════════════════ pianificazione dei bordi ══════════════════ */
-/* Dove il vento non lascia andare dritti si va a bordi: due tratte in
-   diagonale al posto di una linea che la barca non può tenere. Questa
-   parte risponde sulla carta alla domanda che ci si fa col compasso in
-   mano — *voglio andare lì, il vento viene di là: come ci arrivo, e quanto
-   ci metto?* — e come la rotta a matita non governa niente.
-
-   Le due andature buone non sono scelte a mano: si trovano massimizzando
-   la **VMG**, la componente della velocità nella direzione utile, sul
-   polare teorico della barca — lo stesso `polarSolve` del giornale. Sono
-   quindi le andature di *quello* scafo con *quel* vento: il gozzo stringe
-   meno del cutter e si vede nel disegno, e con poco vento si poggia.
-
-   Ogni andatura porta **due** angoli e vanno tenuti separati, perché la
-   barca non va dove ha la prua: `prua` è quello che si tiene alla barra,
-   `twa` è quello della scia, più aperto di tutto lo scarroccio — al
-   traverso due gradi, di bolina stretta anche quindici. Il disegno sulla
-   carta è fatto di strada percorsa, quindi la geometria dei bordi usa
-   sempre la scia; la prua compare solo dove si scrive un numero di
-   bussola a chi sta al timone. Confonderli disegna boline più strette di
-   quelle che la barca sa davvero percorrere — che è esattamente il modo
-   in cui una rotta consigliata diventa impossibile da seguire.
-
-   Il polare costa: risolvere l'equilibrio velico è ~0,8 ms e la ricerca ne
-   chiede una settantina. Per questo i risultati stanno in due memorie a
-   chiave (barca + vento arrotondato a mezzo m/s) e la ricerca è in due
-   passate — grossolana a 3°, fine a mezzo grado attorno al massimo. La
-   carta si ridisegna a ogni fotogramma e non può rifare quei conti ogni
-   volta; col pannello aperto il tempo è fermo, quindi la chiave non si
-   muove e la memoria risponde sempre.
-
-   Il colore è il magenta delle carte vere, dove indica le informazioni
-   consigliate e non la costa rilevata: qui è un suggerimento, non un
-   fondale.                                                             */
-const BORDI_ACQUA=60;      // margine dalla costa sotto cui un bordo è "sulla terra"
-const polarMemo=new Map(), andatureMemo=new Map();
-const bordiChiave=vento=>barcaId+"|"+(Math.round(vento*2)/2);
-
-/* La soluzione del polare a una prua, tenuta in memoria: `{v, sco}`. */
-function polarMemo1(twaDeg,vento){
-  const k=bordiChiave(vento)+"|"+(Math.round(twaDeg*2)/2);
-  let v=polarMemo.get(k);
-  if(v===undefined){
-    if(polarMemo.size>4000)polarMemo.clear();
-    v=polarSolve(twaDeg,vento);polarMemo.set(k,v);
-  }
-  return v;
+/* Il polare memorizzato, le andature di massima VMG e il piano dei bordi
+   stanno in src/sim/bordi.js, dove c'è anche il perché. Qui restano i nomi
+   di sempre, legati alla barca corrente e alla carta: un polare per
+   scafo, creato la prima volta che serve, con le memorie in comune. */
+const {BORDI_ACQUA,BORDI_PAGA,bordiPrua}=SIM;
+const polari=new Map(), polariMemorie=SIM.nuoveMemorie();   // memorie condivise: vedi bordi.js
+function polare(){
+  let P=polari.get(barcaId);
+  if(!P){P=SIM.polareMemo(K,barcaId,polariMemorie);polari.set(barcaId,P);}
+  return P;
 }
-const polarV=(twaDeg,vento)=>polarMemo1(twaDeg,vento).v;
-/* L'angolo della scia con la prua a `twaDeg`: sempre più aperto, perché
-   scarrocciare allontana dal vento. Sopra i 180° non si va: lì la scia è
-   sull'asse del vento e lo scarroccio è nullo comunque.               */
-function polarTwa(twaDeg,vento){
-  return Math.min(180,Math.abs(twaDeg)+polarMemo1(twaDeg,vento).sco*R2D);
-}
-/* Il contrario: la prua da tenere perché la scia esca a `twaDeg`. Lo
-   scarroccio dipende dalla prua e non dalla scia, quindi si gira due
-   volte sul posto — converge subito, perché su qualche grado di prua
-   cambia di pochi decimi.                                             */
-function polarPrua(twaDeg,vento){
-  const t=Math.abs(twaDeg);
-  let p=t;
-  for(let i=0;i<3;i++) p=clamp(t-polarMemo1(p,vento).sco*R2D,1,180);
-  return p;
-}
-/* La prua da tenere su un bordo la cui scia è `rotta`, col vento da `da`:
-   si punta più su della strada che si fa, dalla parte da cui soffia. */
-const bordiPrua=(rotta,twa,sco)=>norm(rotta+(twa>=0?sco:-sco));
-/* La velocità di una tratta di cui si conosce la scia e non la prua. È la
-   stessa cosa di `polarV` presa dall'altro capo, ma ha una memoria sua
-   perché la griglia del consiglio ne chiede decine di migliaia e ognuna
-   costerebbe le tre passate di `polarPrua`.                            */
-const polarSciaMemo=new Map();
-function polarScia(twaDeg,vento){
-  const k=bordiChiave(vento)+"|"+(Math.round(Math.abs(twaDeg)*2)/2);
-  let v=polarSciaMemo.get(k);
-  if(v===undefined){
-    if(polarSciaMemo.size>4000)polarSciaMemo.clear();
-    v=polarV(polarPrua(twaDeg,vento),vento);polarSciaMemo.set(k,v);
-  }
-  return v;
-}
-/* L'andatura di massima VMG dentro un settore: `verso` +1 guadagna al
-   vento, −1 sottovento. Le curve di VMG hanno un massimo solo in questi
-   settori, quindi la passata grossolana non può perderlo di vista.
-
-   Si cerca sulle prue, ma il guadagno si misura sulla scia: è la VMG che
-   la barca fa davvero, non quella che farebbe se la deriva non
-   scivolasse. Il massimo si sposta di conseguenza — con la prua un po'
-   più poggiata, che è poi quello che fa un timoniere quando la barca non
-   avanza.                                                             */
-function vmgMax(vento,a0,a1,verso){
-  let best=-1e9, ang=a0;
-  const prova=a=>{
-    const g=polarV(a,vento)*verso*Math.cos(polarTwa(a,vento)*D2R);
-    if(g>best){best=g;ang=a;}
-  };
-  for(let a=a0;a<=a1+1e-9;a+=3) prova(a);
-  const c=ang;
-  for(let a=Math.max(a0,c-3);a<=Math.min(a1,c+3)+1e-9;a+=0.5) prova(a);
-  return {prua:ang*D2R, twa:polarTwa(ang,vento)*D2R,
-          v:polarV(ang,vento), vmg:Math.abs(best)};
-}
-function andature(vento){
-  const k=bordiChiave(vento);
-  let a=andatureMemo.get(k);
-  if(!a){
-    if(andatureMemo.size>200)andatureMemo.clear();
-    a={bolina:vmgMax(vento,26,88,1), poppa:vmgMax(vento,92,180,-1)};
-    andatureMemo.set(k,a);
-  }
-  return a;
-}
-/* Un bordo che sfiora la costa non è un bordo: si campiona ogni 100 m e si
-   guarda la profondità, con lo stesso metro dell'incaglio ma un margine
-   largo, perché qui si sta decidendo dove passare, non si sta passando. */
-function bordoSullaTerra(ax,ay,bx,by){
-  if(!world||!world.islands||!world.islands.length)return false;
-  const n=Math.max(2,Math.ceil(Math.hypot(bx-ax,by-ay)/100));
-  for(let i=0;i<=n;i++){
-    const t=i/n;
-    if(landDepth(world.islands,ax+(bx-ax)*t,ay+(by-ay)*t)>-BORDI_ACQUA)return true;
-  }
-  return false;
-}
-/* Il piano per andare da A a B con il vento che viene da `da`.
-
-   `twa` è l'angolo al vento della rotta diretta, positivo se il vento
-   verrebbe da dritta: la stessa convenzione di `beta`. Se sta fra la
-   bolina buona e la poppa buona la linea si tiene e non c'è niente da
-   pianificare. Altrimenti servono due tratte, una per mure, e le loro
-   lunghezze escono da un sistema di due equazioni: `a·u_dritta +
-   b·u_sinistra = B−A`. La somma non dipende dall'ordine — è lo stesso
-   parallelogramma — quindi le due opzioni costano uguale e cambia solo
-   dove cade il vertice, cioè dove si vira. Per questo si può scegliere il
-   bordo lungo per primo senza pagare nulla: tiene la barca vicino alla
-   congiungente e lascia aperte le porte se il vento gira.
-
-   Le due strette sono però diverse. **Al vento** la linea diretta non si
-   tiene proprio: sotto l'angolo di bolina le vele non tirano più e i
-   bordi sono l'unico modo di arrivarci. **Sottovento** invece la linea si
-   tiene benissimo, si va solo più piano: strambare paga solo se il tempo
-   guadagnato è tempo vero. Per questo il piano confronta sempre le due
-   durate e, quando il guadagno è sotto l'1%, dice di tenere la diretta —
-   in poppa piena, con randa e fiocco, quel guadagno è quasi sempre nulla,
-   e consigliare uno zigzag inutile sarebbe un cattivo consiglio.      */
-const BORDI_PAGA=0.01;             // sotto questo guadagno di tempo, zigzagare non paga
-function bordiPer(ax,ay,bx,by,da,spd){
-  const dx=bx-ax, dy=by-ay, dist=Math.hypot(dx,dy);
-  if(!(dist>1)||!(spd>0.2))return null;
-  const ril=angOf(dx,dy), twa=norm(da-ril), at=Math.abs(twa);
-  const A=andature(spd);
-  const stretta=at<A.bolina.twa, larga=at>A.poppa.twa;
-  const out={fonte:"punto",bersaglio:{x:bx,y:by},ril,dist,twa,vento:{da,spd}};
-  // sulla linea diretta la SCIA è il rilevamento: la prua da tenere è più
-  // stretta di tutto lo scarroccio, ed è quella che rende `vDir`
-  const pDir=polarPrua(at*R2D,spd), scoDir=at-pDir*D2R;
-  const vDir=polarV(pDir,spd);                       // quanto rende la linea diretta
-  out.vDiretta=vDir; out.tDiretta=vDir>0.02?dist/vDir:Infinity;
-  const diretta=()=>{
-    // `twaOtt` è l'angolo al vento della PRUA: è quello che si legge a
-    // bordo sugli strumenti, e sta insieme alla rotta scritta nei rami
-    out.tipo="diretta"; out.twaOtt=pDir*D2R; out.twaScia=at;
-    out.v=vDir; out.guadagno=0;
-    out.hD=out.hS=ril; out.totale=dist; out.t=out.tDiretta; out.allunga=1;
-    out.altra=null;
-    const m=twa>=0?"dritta":"sinistra";
-    out.scelta={mure:m,vertice:null,
-                rami:[{rotta:bordiPrua(ril,twa,scoDir),scia:ril,lung:dist,
-                       mure:m,twa:at,v:vDir}],
-                terra:bordoSullaTerra(ax,ay,bx,by)};
-    return out;
-  };
-  if(!stretta&&!larga)return diretta();
-  const A2=stretta?A.bolina:A.poppa, opt=A2.twa, v=A2.v, sco=opt-A2.prua;
-  const hD=norm(da-opt), hS=norm(da+opt);      // mure a dritta: il vento da dritta, cioè twa>0
-  const uD=dv(hD), uS=dv(hS);
-  const det=uD.x*uS.y-uD.y*uS.x;
-  if(Math.abs(det)<1e-9)return null;           // le due mure parallele: non capita con opt in ]0,90[∪]90,180[
-  const lD=(dx*uS.y-dy*uS.x)/det, lS=(uD.x*dy-uD.y*dx)/det;
-  if(!(lD>=0)||!(lS>=0))return null;
-  const totale=lD+lS, t=totale/Math.max(v,0.05);
-  // sottovento la diretta è una scelta, non un ripiego: se i bordi non
-  // guadagnano tempo vero, il piano è non farli
-  if(larga&&!(t<out.tDiretta*(1-BORDI_PAGA))){const d=diretta();d.pari=true;return d;}
-  out.tipo=stretta?"bolina":"poppa";
-  out.twaOtt=A2.prua; out.twaScia=opt; out.v=v; out.vmg=A2.vmg;
-  out.hD=hD; out.hS=hS;
-  out.totale=totale; out.t=t; out.allunga=totale/dist;
-  out.guadagno=out.tDiretta-t;
-  const opzione=mure=>{
-    const p=mure==="dritta"?[{u:uD,l:lD,h:hD,m:"dritta"},{u:uS,l:lS,h:hS,m:"sinistra"}]
-                           :[{u:uS,l:lS,h:hS,m:"sinistra"},{u:uD,l:lD,h:hD,m:"dritta"}];
-    const vx=ax+p[0].u.x*p[0].l, vy=ay+p[0].u.y*p[0].l;
-    return {mure,vertice:{x:vx,y:vy},
-            rami:p.map(q=>({rotta:bordiPrua(q.h,q.m==="dritta"?1:-1,sco),
-                            scia:q.h,lung:q.l,mure:q.m,twa:opt,v})),
-            terra:bordoSullaTerra(ax,ay,vx,vy)||bordoSullaTerra(vx,vy,bx,by)};
-  };
-  const opz=[opzione("dritta"),opzione("sinistra")];
-  const pulite=opz.filter(o=>!o.terra);
-  const buone=(pulite.length?pulite:opz).slice().sort((p,q)=>q.rami[0].lung-p.rami[0].lung);
-  out.scelta=buone[0];
-  out.altra=opz.find(o=>o!==out.scelta)||null;
-  return out;
-}
+function polarMemo1(twaDeg,vento){ return polare().memo1(twaDeg,vento); }
+function polarV(twaDeg,vento){ return polare().v(twaDeg,vento); }
+function polarTwa(twaDeg,vento){ return polare().twa(twaDeg,vento); }
+function polarPrua(twaDeg,vento){ return polare().prua(twaDeg,vento); }
+function polarScia(twaDeg,vento){ return polare().scia(twaDeg,vento); }
+function vmgMax(vento,a0,a1,verso){ return polare().vmgMax(vento,a0,a1,verso); }
+function andature(vento){ return polare().andature(vento); }
+function bordoSullaTerra(ax,ay,bx,by){ return SIM.bordoSullaTerra(world&&world.islands,ax,ay,bx,by); }
+function bordiPer(ax,ay,bx,by,da,spd){ return SIM.bordiPer(polare(),world&&world.islands,ax,ay,bx,by,da,spd); }
 /* Dove si vuole andare: il punto di rotta attivo se una rotta c'è — è
    quello il "dove voglio andare" già scritto sulla carta — altrimenti il
    punto sotto il cursore, che è come appoggiarci il compasso. */
@@ -3203,492 +2756,26 @@ function drawBordiPannello(bp,S){
 }
 
 /* ══════════════════ consiglio di rotta ══════════════════ */
-/* «Voglio andare a Fiskardo: da che parte ci vado?» I bordi rispondono per
-   UNA tratta e a mare libero. Qui si risponde per l'intera traversata, con
-   le terre in mezzo e con l'ombra di vento che ogni isola si porta
-   sottovento. Il risultato è una rotta a punti — la stessa spezzata che si
-   traccia a matita — che finisce dentro `piano`: da lì la disegna la
-   carta, la segue lo scarto, e V dice dove virare sulla tratta in corso.
-   Non governa niente nemmeno questo: è un consiglio, si può cambiare punto
-   per punto, e la barca continua a doverla portare qualcuno.
-
-   Il conto è un Dijkstra su una griglia di nodi in mare, dove il costo di
-   un lato non è la sua lunghezza ma il TEMPO che ci vuole a percorrerlo:
-   la stessa distanza costa il doppio se va presa di bolina, e costa
-   moltissimo dentro l'ombra di un'isola, dove il vento non c'è. È questo
-   che fa uscire dal conto le rotte che un marinaio riconosce — passare al
-   vento dell'isola e non sottovento, allargare per andare a prendere il
-   vento vero — senza che nessuna di quelle regole sia scritta qui dentro.
-
-   Tre scelte che vale la pena sapere:
-
-   - **Il vento è quello di adesso, senza raffiche.** Una rotta pensata
-     sulle raffiche di questo secondo sarebbe sbagliata il secondo dopo: le
-     raffiche si spengono per la durata del conto e si pianifica sul vento
-     medio, ombre comprese, che invece stanno ferme finché sta ferma la
-     direzione del vento. Quando il vento gira, il consiglio si richiede.
-   - **Il costo di una tratta tiene già conto dei bordi.** Sotto l'angolo
-     di bolina la velocità utile è la VMG diviso il coseno: è esattamente
-     il tempo che `bordiPer` calcola per la stessa tratta — stesso
-     parallelogramma — e un collaudo lo verifica. La griglia non ha quindi
-     bisogno di disegnare gli zigzag per pagarli, e cerca la strada su
-     linee dritte. I bordi si disegnano dopo, in `consBordeggia`, sulle
-     tratte che la barca non può tenere: la rotta che esce è una rotta
-     navigabile prua per prua, non una linea che entra nel vento.
-   - **I punti che restano sono pochi.** Dalla griglia esce una scaletta di
-     nodi; si tengono solo quelli che servono, unendo due tratte in una
-     ogni volta che la linea dritta è libera e non costa più di una briciola
-     in più. Un punto che sopravvive è un punto con una ragione: o una terra
-     da girare, o del vento da andare a prendere. `CONS_PUNTI` è un
-     obiettivo e non un tetto — si prova a unire con tolleranze via via più
-     larghe finché i punti non scendono lì sotto, ma un giro largo attorno a
-     Cefalonia di punti ne chiede una dozzina e nessuna tolleranza glieli
-     toglie: quelli sono terra, non pignoleria. Il conto è fatto prima dei
-     bordi: le virate si aggiungono dopo, e sono manovre, non posti.    */
-const CONS_ACQUA=110;        // margine dalla costa sotto cui un nodo non è navigabile
-const CONS_LATO=52;          // nodi per lato della griglia: è lui a fissare il costo del conto
-const CONS_MARGINI=[0.28,0.7,1.5];  // quanto il riquadro si allarga oltre la congiungente
-const CONS_PUNTI=8;          // punti di rotta a cui puntare: oltre, si unisce con più larghezza
-const CONS_TOLL=[1.02,1.06,1.14,1.3];  // tolleranze crescenti per unire due tratte in una
-const CONS_VICINI=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1],
-                   [1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
-
-/* Quanto rende davvero una direzione: la velocità con cui ci si avvicina
-   al punto, bordi compresi. Sotto l'angolo di bolina la linea non si tiene
-   e quel che conta è la VMG diviso il coseno; sottovento la diretta si
-   tiene sempre, e vale la migliore fra lei e lo zigzag. Fuori da quei due
-   settori è il polare e basta.                                          */
-function velocitaUtile(twa,spd){
-  if(!(spd>0.2))return 0;
-  // il vento si arrotonda al metro al secondo: una griglia intera chiede
-  // decine di migliaia di velocità e ogni valore nuovo di vento costa una
-  // ricerca di VMG, cioè settanta equilibri velici. Mezzo nodo di
-  // risoluzione in più non sposta una rotta, quel conto sì
-  spd=Math.max(1,Math.round(spd));
-  const at=Math.abs(norm(twa)), A=andature(spd);
-  if(at<A.bolina.twa) return A.bolina.vmg/Math.max(Math.cos(at),1e-6);
-  const v=polarScia(at*R2D,spd);
-  if(at>A.poppa.twa) return Math.max(v,A.poppa.vmg/Math.max(-Math.cos(at),1e-6));
-  return v;
+/* Il conto del consiglio (griglia, Dijkstra, bordeggio) sta in
+   src/sim/consiglio.js, con il perché. Qui si prepara l'ambiente che gli
+   serve — polare della barca, isole, vento medio, corrente, cronometro —
+   e restano i nomi di sempre per chi li chiama. */
+const {CONS_ACQUA,CONS_LATO,CONS_MARGINI,CONS_PUNTI,CONS_TOLL,CONS_VICINI,CONS_SGUARDO,
+       CONS_BORDO,CONS_PASSI_MAX,CONS_BORDO_MIN,CONS_USCITA,CONS_PINZA}=SIM;
+function consAmb(){
+  return {P:polare(), isole:world&&world.islands, vento:(x,y)=>windAt(x,y),
+          corrente:(x,y,t)=>correnteAlT(x,y,t), t0:game.t};
 }
-/* Il tempo di una tratta dritta, col vento letto a metà. Le tratte lunghe
-   si spezzano: un solo campione a metà di sei miglia direbbe che l'ombra
-   di un'isola non c'è, ed è proprio l'ombra che si sta cercando di
-   evitare.                                                              */
-function consTempo(ax,ay,bx,by,passo,t0){
-  const dx=bx-ax, dy=by-ay, d=Math.hypot(dx,dy);
-  if(!(d>0))return 0;
-  const ril=angOf(dx,dy), n=Math.max(1,Math.ceil(d/(passo||600)));
-  const ux=dx/d, uy=dy/d;
-  let t=0;
-  for(let i=0;i<n;i++){
-    const f=(i+0.5)/n, px=ax+dx*f, py=ay+dy*f;
-    const w=windAt(px,py);
-    const v=velocitaUtile(norm(w.from-ril),w.spd);
-    /* La corrente entra qui, **a valle della polare** e non dentro: quel
-       conto vive nel riferimento dell'acqua e deve restare esatto, insieme
-       a tutte le sue memorie. Quello che cambia è la velocità sul fondo,
-       ed è il pezzo di corrente che va nella direzione della tratta —
-       quella di traverso ti sposta, ma non ti fa arrivare prima. Un
-       prodotto scalare per campione: la griglia ne chiede decine di
-       migliaia e non se ne accorge.
-       `t0` è quando ci arrivi, non adesso: glielo passa il Dijkstra dalla
-       sua stessa etichetta di costo, che è già un tempo. Così una rotta
-       lunga vede la marea che troverà là in fondo — e siccome la marea
-       gira ogni sei ore e una traversata può durarne tre, è la differenza
-       fra un consiglio e un indovinello. */
-    const cu=correnteAlT(px,py,game.t+(t0||0)+t);
-    const vg=v+(cu.x*ux+cu.y*uy);
-    t+=vg>0.05?(d/n)/vg:1e7;
-  }
-  return t;
-}
-/* Coda a priorità minima: un mucchio binario su due array paralleli.
-   Serve solo qui, e serve che non allochi un oggetto per nodo. */
-function consCoda(){
-  const v=[],p=[];
-  return {n:0,
-    push(x,pr){
-      let i=this.n++; v[i]=x;p[i]=pr;
-      while(i>0){const q=(i-1)>>1; if(p[q]<=p[i])break;
-        const a=v[i];v[i]=v[q];v[q]=a; const b=p[i];p[i]=p[q];p[q]=b; i=q;}
-    },
-    pop(){
-      const top=v[0], i=--this.n;
-      v[0]=v[i];p[0]=p[i];
-      let j=0;
-      for(;;){
-        const a=2*j+1, b=a+1; let m=j;
-        if(a<this.n&&p[a]<p[m])m=a;
-        if(b<this.n&&p[b]<p[m])m=b;
-        if(m===j)break;
-        const x=v[j];v[j]=v[m];v[m]=x; const y=p[j];p[j]=p[m];p[m]=y; j=m;
-      }
-      return top;
-    }};
-}
-/* La griglia: un riquadro attorno alla congiungente, con un nodo ogni
-   `passo` metri e una bandierina per dire se lì c'è acqua. Il lato è
-   fisso, quindi una traversata lunga si pianifica con maglie larghe e una
-   corta con maglie fitte: il conto costa sempre uguale.                 */
-function consGriglia(ax,ay,bx,by,marg){
-  const m=Math.max(marg*Math.hypot(bx-ax,by-ay),700);
-  const x0=Math.min(ax,bx)-m, y0=Math.min(ay,by)-m;
-  const lx=Math.abs(bx-ax)+2*m, ly=Math.abs(by-ay)+2*m;
-  const passo=Math.max(70,Math.max(lx,ly)/(CONS_LATO-1));
-  const nx=Math.floor(lx/passo)+1, ny=Math.floor(ly/passo)+1;
-  const isl=(world&&world.islands)||[];
-  const nav=new Uint8Array(nx*ny);
-  // di ogni nodo si tiene anche QUANTA acqua ha attorno: è la distanza
-  // dalla costa più vicina, e serve a dire se il salto fino al nodo
-  // accanto può incontrare terra senza doverla andare a cercare.
-  // Si ferma a `LAND_VISTA` perché oltre quella `landDepth` non è più una
-  // distanza vera (vede solo le isole vicine), e prendere per buono un
-  // "sono a tre chilometri dalla costa" faceva saltare il controllo
-  // proprio sui salti lunghi, cioè quelli che uno scoglio se lo mangiano
-  const prof=new Float32Array(nx*ny);
-  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-    const d=-landDepth(isl,x0+i*passo,y0+j*passo);
-    prof[j*nx+i]=Math.min(d,LAND_VISTA);
-    nav[j*nx+i]=d>CONS_ACQUA?1:0;
-  }
-  return {x0,y0,nx,ny,passo,nav,prof,
-          wx:i=>x0+i*passo, wy:j=>y0+j*passo};
-}
-/* Un salto è buono solo se è in acqua tutto quanto, non solo ai due capi.
-   Guardare le celle che attraversa non basta: le celle si guardano nei
-   loro nodi, e una lingua di terra più stretta della maglia passa fra un
-   nodo e l'altro senza farsi vedere — è così che una rotta consigliata
-   tagliava la penisola di Palairos.
-
-   Il primo controllo è gratis: se la distanza dalla costa dei due capi
-   copre la lunghezza del salto, in mezzo non ci può essere niente. Vale
-   per la grande maggioranza dei lati, che stanno al largo. Quando non
-   basta — cioè vicino a una costa, dove la domanda è vera — la terra si va
-   a guardare davvero, campionando la congiungente.                      */
-function consSalto(G,i0,j0,i1,j1){
-  const n=Math.max(2,Math.ceil(Math.hypot(i1-i0,j1-j0)*2));
-  for(let k=0;k<=n;k++){
-    const t=k/n;
-    const i=Math.round(i0+(i1-i0)*t), j=Math.round(j0+(j1-j0)*t);
-    if(!G.nav[j*G.nx+i])return false;
-  }
-  const L=Math.hypot(i1-i0,j1-j0)*G.passo;
-  if(L<=G.prof[j0*G.nx+i0]+G.prof[j1*G.nx+i1]-2*CONS_ACQUA)return true;
-  return consMareLibero({x:G.wx(i0),y:G.wy(j0)},{x:G.wx(i1),y:G.wy(j1)},false,false);
-}
-/* Il nodo navigabile più vicino a un punto, cercato a spirale: un porto
-   vero sta a riva, quindi il nodo sopra il porto è quasi sempre "terra" e
-   quello buono è il primo un po' più al largo. */
-function consNodo(G,x,y){
-  const ci=clamp(Math.round((x-G.x0)/G.passo),0,G.nx-1);
-  const cj=clamp(Math.round((y-G.y0)/G.passo),0,G.ny-1);
-  for(let r=0;r<=8;r++){
-    let best=-1,bd=1e18;
-    for(let j=Math.max(0,cj-r);j<=Math.min(G.ny-1,cj+r);j++)
-      for(let i=Math.max(0,ci-r);i<=Math.min(G.nx-1,ci+r);i++){
-        if(Math.max(Math.abs(i-ci),Math.abs(j-cj))!==r)continue;
-        if(!G.nav[j*G.nx+i])continue;
-        const d=Math.hypot(G.wx(i)-x,G.wy(j)-y);
-        if(d<bd){bd=d;best=j*G.nx+i;}
-      }
-    if(best>=0)return best;
-  }
-  return -1;
-}
-function consDijkstra(G,s,g){
-  const N=G.nx*G.ny;
-  const costo=new Float64Array(N).fill(Infinity), prima=new Int32Array(N).fill(-1);
-  const chiuso=new Uint8Array(N), q=consCoda();
-  costo[s]=0; q.push(s,0);
-  while(q.n){
-    const u=q.pop();
-    if(chiuso[u])continue;
-    chiuso[u]=1;
-    if(u===g)break;
-    const ui=u%G.nx, uj=(u-ui)/G.nx, ux=G.wx(ui), uy=G.wy(uj);
-    for(const v of CONS_VICINI){
-      const vi=ui+v[0], vj=uj+v[1];
-      if(vi<0||vj<0||vi>=G.nx||vj>=G.ny)continue;
-      const w=vj*G.nx+vi;
-      if(chiuso[w]||!G.nav[w])continue;
-      if(!consSalto(G,ui,uj,vi,vj))continue;
-      const c=costo[u]+consTempo(ux,uy,G.wx(vi),G.wy(vj),G.passo,costo[u]);
-      if(c<costo[w]){costo[w]=c;prima[w]=u;q.push(w,c);}
-    }
-  }
-  if(!isFinite(costo[g]))return null;
-  const cam=[];
-  for(let u=g;u>=0;u=prima[u])cam.push(u);
-  return {cam:cam.reverse(),t:costo[g]};
-}
-/* Mare libero fra due punti, con lo stesso metro dei nodi. Vicino ai due
-   capi si chiude un occhio: il porto di partenza e quello d'arrivo sono a
-   riva per definizione, e nessuna rotta li raggiungerebbe mai. */
-function consMareLibero(a,b,capoA,capoB){
-  const isl=(world&&world.islands)||[];
-  if(!isl.length)return true;
-  const d=Math.hypot(b.x-a.x,b.y-a.y), n=Math.max(2,Math.ceil(d/90));
-  const salta=CONS_ACQUA*2;
-  for(let i=0;i<=n;i++){
-    const t=i/n;
-    if((capoA&&t*d<salta)||(capoB&&(1-t)*d<salta))continue;
-    if(landDepth(isl,a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t)>-CONS_ACQUA)return false;
-  }
-  return true;
-}
-/* Da scaletta di nodi a punti di rotta: si tira la linea più lunga
-   possibile, e la si accetta se è in acqua e non costa più di `toll`
-   rispetto a passare per tutti i nodi in mezzo. Il secondo controllo è
-   quello che salva le deviazioni fatte per il vento: aggirare un'ombra
-   costa meno che attraversarla, quindi quella spezzata non si lascia
-   raddrizzare. `CONS_SGUARDO` limita quanto avanti si guarda — senza, su
-   una rotta lunga il conto diventa quadratico. */
-const CONS_SGUARDO=30;
-function consUnisci(pts,pre,passo,toll){
-  const out=[0];
-  let i=0;
-  while(i<pts.length-1){
-    let j=Math.min(pts.length-1,i+CONS_SGUARDO);
-    for(;j>i+1;j--){
-      if(!consMareLibero(pts[i],pts[j],i===0,j===pts.length-1))continue;
-      if(consTempo(pts[i].x,pts[i].y,pts[j].x,pts[j].y,passo,pre[i])<=(pre[j]-pre[i])*toll)break;
-    }
-    out.push(j); i=j;
-  }
-  return out;
-}
-/* Si passa e ripassa finché non c'è più niente da unire: una traversata
-   lunga esce dalla griglia come cinquanta nodi e `CONS_SGUARDO` ne guarda
-   trenta per volta, quindi il primo giro lascia comunque una giuntura in
-   mezzo al mare aperto. Al secondo giro sparisce. */
-function consScaletta(pts,passo,toll){
-  let cur=pts;
-  for(let giro=0;giro<5&&cur.length>2;giro++){
-    const pre=[0];
-    for(let i=1;i<cur.length;i++)
-      pre.push(pre[i-1]+consTempo(cur[i-1].x,cur[i-1].y,cur[i].x,cur[i].y,passo,pre[i-1]));
-    const idx=consUnisci(cur,pre,passo,toll);
-    if(idx.length===cur.length)break;
-    cur=idx.map(k=>cur[k]);
-  }
-  return cur;
-}
-/* Le tratte che la barca NON PUÒ TENERE si aprono in bordi veri.
-
-   La prima versione lasciava la spezzata dritta anche quando puntava dentro
-   il vento, col ragionamento che i bordi sono un'altra domanda e li chiede
-   `V`. Era sbagliato, e in mare si vede subito: la rotta tracciata è quella
-   che poi si segue, e seguirne una che passa sotto l'angolo di bolina vuol
-   dire fileggiare e fermarsi in panne. Una rotta che non si può navigare
-   non è un consiglio.
-
-   Gli angoli sono quelli di `bordiPer`, gli stessi di `V` — le due mure di
-   massima VMG — ma i bordi non si costruiscono col parallelogramma. Un
-   parallelogramma dà UNA virata sola, col vertice a miglia di lato dalla
-   congiungente: al largo è giusto e in un canale è terra. Si bordeggia
-   invece come si bordeggia davvero, un bordo per volta, e a decidere quando
-   virare sono la layline e l'acqua che c'è: da lì vengono da sole le tre
-   cose che uno zigzag disegnato a tavolino non sa fare — i bordi corti
-   dentro un canale, quelli lunghi al largo, le mure sbilanciate quando la
-   terra è da una parte sola. Quando nemmeno così si passa, la tratta resta
-   dritta ed è segnata come troppo stretta: lì non ci si va a vela, e dirlo
-   è meglio che disegnare una rotta che manda in panne.                  */
-const CONS_BORDO=2600;       // lunghezza massima di un bordo: oltre, si vira comunque
-// quante virate al massimo per una tratta sola. Sta qui per non lasciare
-// il bordeggio a girare in tondo, ma va tenuto largo: dentro un canale i
-// bordi sono corti e ognuno guadagna poco, e un tetto raggiunto lascia in
-// mano l'ultimo pezzo come una tratta dritta dentro il vento — cioè
-// esattamente il consiglio che non si vuole dare
-const CONS_PASSI_MAX=32;
-const CONS_BORDO_MIN=80;     // sotto, non è un bordo: è un tentativo di girarsi
-const CONS_USCITA=400;       // sotto, una tratta stretta è l'uscita da un porto, non un consiglio
-const CONS_PINZA=8*Math.PI/180;   // di quanto si può stringere sopra l'ottimo senza che sia un problema
-
-/* Acqua libera davanti, lungo una rotta: si va avanti finché si può e si
-   torna all'ultimo campione buono. `salta` è il tratto iniziale da non
-   guardare, che serve quando si parte da dentro un porto. */
-function consAcquaAvanti(x,y,h,max,salta){
-  const isl=(world&&world.islands)||[];
-  if(!isl.length)return max;
-  const u=dv(h);
-  let d=0;
-  for(let s=60;s<=max;s+=60){
-    if(s>(salta||0)&&landDepth(isl,x+u.x*s,y+u.y*s)>-CONS_ACQUA)return d;
-    d=s;
-  }
-  return max;
-}
-/* I bordi di UNA tratta, generati come si bordeggia davvero: si tiene la
-   mura finché si arriva alla **layline** dell'altra — la linea da cui il
-   bersaglio si prende senza virare più — oppure finché c'è acqua, e lì si
-   vira. Da qui vengono da sole le tre cose che uno zigzag simmetrico non
-   sa fare: i bordi corti dentro un canale, quelli lunghi al largo, e le
-   mure sbilanciate quando la terra è da una parte sola.
-
-   Vale nello stesso modo per la bolina e per la poppa: cambia solo quale
-   dei due limiti dell'andatura si sta toccando.
-
-   I punti che escono di qui sono posti in mare, quindi il limite è quello
-   della **scia**: un bordo disegnato all'angolo di prua sarebbe più
-   stretto della strada che la barca sa fare, e chi lo segue si trova a
-   dover puntare dentro il vento per tenere la linea.                    */
-function consZigzag(ax,ay,bx,by,from,spd,capoA,capoB){
-  const A=andature(spd);
-  const at0=Math.abs(norm(from-angOf(bx-ax,by-ay)));
-  const stretta=at0<A.bolina.twa;
-  if(!stretta&&at0<=A.poppa.twa)return [];        // la linea si tiene: niente bordi
-  const limite=stretta?A.bolina.twa:A.poppa.twa;
-  const U=[dv(norm(from-limite)),dv(norm(from+limite))];
-  const salta=CONS_ACQUA*2;
-  const pts=[];
-  let cx=ax, cy=ay;
-  // la mura di partenza è quella con più acqua libera davanti: è la scelta
-  // che si fa uscendo da un porto, e tiene la prima virata lontana dalla
-  // costa da cui si è appena usciti
-  const acqua0=U.map(u=>consAcquaAvanti(ax,ay,angOf(u.x,u.y),CONS_BORDO,capoA?salta:0));
-  let mura=acqua0[1]>acqua0[0]?1:0;
-  let uscito=false;
-  for(let passo=0;passo<CONS_PASSI_MAX;passo++){
-    const rem=Math.hypot(bx-cx,by-cy);
-    if(rem<CONS_BORDO_MIN)break;
-    const twaR=Math.abs(norm(from-angOf(bx-cx,by-cy)));
-    const puoi=stretta?twaR>=limite-1e-9:twaR<=limite+1e-9;
-    if(puoi&&consMareLibero({x:cx,y:cy},{x:bx,y:by},capoA&&!pts.length,capoB))break;
-    let mosso=false;
-    for(let prova=0;prova<2&&!mosso;prova++){
-      const i=(mura+prova)%2, j=1-i, u=U[i], v=U[j];
-      // fin dove si tiene questa mura prima di passare la layline dell'altra
-      const det=u.x*v.y-u.y*v.x;
-      let lay=det?((bx-cx)*v.y-(by-cy)*v.x)/det:Infinity;
-      if(!(lay>0))lay=Infinity;
-      const h=angOf(u.x,u.y);
-      const voluto=Math.min(lay,CONS_BORDO);
-      const acqua=consAcquaAvanti(cx,cy,h,voluto+60,capoA&&!pts.length?salta:0);
-      // se a fermare il bordo è la terra e non la layline, si vira un po'
-      // prima di arrivarci: tirare fino allo scoglio vuol dire ritrovarsi
-      // in fondo a una baia senza spazio per virare da nessuna delle due parti
-      const d=Math.min(voluto,acqua>=voluto?Infinity:acqua*0.8);
-      if(d<CONS_BORDO_MIN)continue;             // da questa parte non c'è spazio
-      cx+=u.x*d; cy+=u.y*d;
-      pts.push({x:Math.round(cx),y:Math.round(cy),virata:stretta?"bolina":"poppa"});
-      mura=j; mosso=true;
-    }
-    if(!mosso){
-      // dentro un porto non c'è spazio per virare da nessuna delle due
-      // parti, ed è normale: da lì si esce e basta, come si esce davvero.
-      // Si mette un punto all'imboccatura e si comincia a bordeggiare da
-      // lì, invece di rinunciare a tutta la tratta
-      if(!pts.length&&capoA&&!uscito&&rem>salta*2){
-        uscito=true;
-        const u=dv(angOf(bx-cx,by-cy));
-        cx+=u.x*salta; cy+=u.y*salta;
-        pts.push({x:Math.round(cx),y:Math.round(cy),uscita:true});
-        continue;
-      }
-      break;      // incastrati: si tiene quello che si è guadagnato finora
-    }
-  }
-  // l'ultimo punto è di troppo se il bersaglio è lì accanto
-  while(pts.length&&Math.hypot(pts[pts.length-1].x-bx,pts[pts.length-1].y-by)<CONS_BORDO_MIN)pts.pop();
-  // e il ritorno sul bersaglio dev'essere in acqua: se il bordeggio si è
-  // fermato in un posto da cui non si chiude, si torna indietro di un bordo
-  while(pts.length){
-    const u=pts[pts.length-1];
-    if(consMareLibero({x:u.x,y:u.y},{x:bx,y:by},false,capoB))break;
-    pts.pop();
-  }
-  return pts.length?pts:null;
-}
-function consBordeggia(ax,ay,punti){
-  const out=[];
-  let px=ax,py=ay;
-  punti.forEach((p,k)=>{
-    const capoA=k===0, capoB=k===punti.length-1;
-    const w=windAt((px+p.x)/2,(py+p.y)/2);
-    const messi=consZigzag(px,py,p.x,p.y,w.from,w.spd,capoA,capoB);
-    if(messi)for(const q of messi)out.push(q);
-    out.push({x:p.x,y:p.y});
-    px=p.x;py=p.y;
-  });
-  return out;
-}
-/* Il piano completo da A a B. Torna null se non trova acqua per arrivarci
-   nemmeno allargando il riquadro: succede coi punti a terra, ed è giusto
-   che lo dica invece di inventare una rotta. */
+function velocitaUtile(twa,spd){ return SIM.velocitaUtile(consAmb(),twa,spd); }
+function consTempo(ax,ay,bx,by,passo,t0){ return SIM.consTempo(consAmb(),ax,ay,bx,by,passo,t0); }
+function consMareLibero(a,b,capoA,capoB){ return SIM.consMareLibero(consAmb(),a,b,capoA,capoB); }
+function consZigzag(ax,ay,bx,by,from,spd,capoA,capoB){ return SIM.consZigzag(consAmb(),ax,ay,bx,by,from,spd,capoA,capoB); }
 function consigliaRotta(ax,ay,bx,by){
   if(!(Math.hypot(bx-ax,by-ay)>1))return null;
   shadeDir=dv(windDirBase+Math.PI);     // l'ombra guarda dove soffia, anche a tempo fermo
   const raffiche=gusts; gusts=[];       // si pianifica sul vento medio: le raffiche non aspettano
-  try{
-    for(const marg of CONS_MARGINI){
-      const G=consGriglia(ax,ay,bx,by,marg);
-      const s=consNodo(G,ax,ay), g=consNodo(G,bx,by);
-      if(s<0||g<0)continue;
-      const r=consDijkstra(G,s,g);
-      if(!r)continue;
-      return consRifinisci(G,r,ax,ay,bx,by);
-    }
-    return null;
-  }finally{ gusts=raffiche; }
-}
-function consRifinisci(G,r,ax,ay,bx,by){
-  // i nodi troppo vicini ai due capi non dicono niente e sposterebbero
-  // solo il primo e l'ultimo punto della rotta di mezza maglia
-  const vicino=G.passo*0.9;
-  const pts=[{x:ax,y:ay}];
-  for(const u of r.cam){
-    const i=u%G.nx, p={x:G.wx(i),y:G.wy((u-i)/G.nx)};
-    if(Math.hypot(p.x-ax,p.y-ay)<vicino||Math.hypot(p.x-bx,p.y-by)<vicino)continue;
-    pts.push(p);
-  }
-  pts.push({x:bx,y:by});
-  let corta=null;
-  for(const toll of CONS_TOLL){
-    corta=consScaletta(pts,G.passo,toll);
-    if(corta.length-1<=CONS_PUNTI)break;
-  }
-  const grezzi=corta.slice(1).map(p=>({x:Math.round(p.x),y:Math.round(p.y)}));
-  const punti=consBordeggia(ax,ay,grezzi);
-  const w0=windAt(ax,ay);
-  const out={da:{x:ax,y:ay},a:{x:bx,y:by},punti,tratte:[],t:0,totale:0,
-             dist:Math.hypot(bx-ax,by-ay),passo:G.passo,vento:{da:w0.from,spd:w0.spd}};
-  let px=ax,py=ay;
-  for(const p of punti){
-    const w=windAt((px+p.x)/2,(py+p.y)/2);
-    const b=bordiPer(px,py,p.x,p.y,w.from,w.spd);
-    // `out.t` è quanto si è già navigato: è l'ora in cui si affronta questa
-    // tratta, e quindi la marea che ci si trova
-    const t=consTempo(px,py,p.x,p.y,G.passo,out.t);
-    const d=Math.hypot(p.x-px,p.y-py);
-    // Una tratta è tenibile se sta fuori dalla zona morta. La tolleranza è
-    // larga di proposito: il vento cambia lungo la tratta e con lui
-    // l'angolo di bolina, e un bordo che stringe di qualche grado sopra
-    // l'ottimo si naviga benissimo, si va solo un po' più piano. Quello che
-    // va detto è la tratta che punta DENTRO il vento, dove ci si ferma. E
-    // si guardano solo le tratte lunghe: l'uscita da un porto stretto è una
-    // manovra di poche centinaia di metri, non un consiglio di rotta —
-    // nessuno issa le vele in banchina
-    const A=andature(w.spd);
-    const stretta=!!b&&d>CONS_USCITA&&Math.abs(b.twa)<A.bolina.twa-CONS_PINZA;
-    // `virata` sul punto dice che lì la tratta finisce perché si cambia
-    // mure, non perché si è arrivati da qualche parte
-    out.tratte.push({da:{x:px,y:py},a:{x:p.x,y:p.y},dist:d,t,
-                     ril:angOf(p.x-px,p.y-py),virata:p.virata||null,stretta,
-                     tipo:b?b.tipo:"diretta",twa:b?b.twa:0,vento:{da:w.from,spd:w.spd}});
-    out.t+=t; out.totale+=d;
-    px=p.x;py=p.y;
-  }
-  out.virate=punti.filter(p=>p.virata==="bolina").length;
-  out.strambate=punti.filter(p=>p.virata==="poppa").length;
-  // le tratte che nemmeno bordeggiando sono riuscite a stare in acqua: la
-  // barca lì non ci passa a vela, e dirlo è meglio che far finta di niente
-  out.strette=out.tratte.filter(t=>t.stretta).length;
-  out.allunga=out.dist>0?out.totale/out.dist:1;
-  // il tempo della linea dritta, per dire cosa è costata la deviazione
-  out.tDiretta=consTempo(ax,ay,bx,by,G.passo);
-  out.diretta=consMareLibero({x:ax,y:ay},{x:bx,y:by},true,true);
-  return out;
+  try{ return SIM.consigliaRotta(consAmb(),ax,ay,bx,by); }
+  finally{ gusts=raffiche; }
 }
 
 /* Dove si vuole arrivare, in ordine di quanto è esplicita la richiesta: il

@@ -23,7 +23,7 @@ Sette cose da sapere prima di toccarlo:
   stato del gioco va in `passoLogico`, o il replay smette di tornare; e
   lì dentro non si leggono telecamera, zoom o finestra, che sono disegno
   (è per questo che le raffiche rinascono attorno alla barca).
-  Gli smorzamenti dentro `physics` restano espressi **per unità di
+  Gli smorzamenti della fisica (`src/sim/fisica.js`) restano espressi **per unità di
   tempo**, mai per passo: è l'errore che ha bloccato la barca sugli
   scogli, e il passo potrebbe cambiare ancora.
 - **Il registro dei comandi** (sezione sua, prima del ciclo) scrive a ogni
@@ -74,11 +74,16 @@ browser le mettono `src/data/carte.js`, `src/data/barche.js` e
 
 **Cosa sta già in `src/sim/`.** Utilità angolari (`norm`, `dv`, `angOf`,
 `clamp`, `lerp`, `D2R`…), `aeroC`, `sailAero`, `bestTrim`, `trimState`,
-`sailAback`, `polarSolve`, il caso con seme (`hashStr`, `mulberry32`,
+`sailAback`, `polarSolve`, la fisica della barca (`passo`, il corpo
+di `physics()`), il vento (`ventoDiFondo`, `ventoLocale`, `brezza`),
+la costa e l'ombra (`landDepth`, `seaward`, `buildShade`), il polare
+memorizzato e i bordi (`polareMemo`, `bordiPer`), il consiglio di rotta
+(`consigliaRotta` e la sua catena), il caso con seme (`hashStr`, `mulberry32`,
 `flusso`), nascita, deriva e rinascita delle raffiche (`nuovaRaffica`,
 `derivaRaffiche`), e la parte pura del registro dei comandi
 (`mascheraTasti`, `tastiDaMaschera`, `differenze`). Qui ne restano gli
-involucri, che passano la barca corrente `K` o il flusso giusto: chi le
+involucri, che passano la barca corrente `K`, il flusso giusto o le
+variabili del gioco (raffiche, ombre, meteo): chi le
 chiama non cambia. Una correzione al modello va fatta **là**, non qui; e
 qualunque funzione nuova che non tocca `boat`, `game`, `world`, DOM,
 orologio o caso ha il suo posto in `src/sim/`, non in questo file.
