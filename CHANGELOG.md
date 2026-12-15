@@ -9,41 +9,33 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 
 ## Non rilasciato
 
-### Corretto
-- **Sugli schermi 4K ad alta densità il gioco torna a 60 fotogrammi.** Il
-  disegno costa in proporzione ai pixel da riempire: un 4K a scala 150% o
-  200% chiedeva un canvas da 3840×2160, 8,3 milioni di pixel a fotogramma,
-  e il gioco si fermava fra i 38 e i 45 fotogrammi (Nicola lo vedeva lento
-  su Firefox in 4K). Ora oltre i pixel di un 1440p (`CANVAS_PIXEL`) si
-  rinuncia alla densità alta: il canvas resta a 2560×1440 e il browser lo
-  allarga, con un'immagine appena più morbida e 60 fotogrammi. Mai sotto
-  un pixel per pixel CSS, però: rimpicciolire il canvas di un 4K a scala
-  100% è stato provato e costava di più (55 → 28 fotogrammi), quindi lì
-  non cambia niente. Le rotelle, che sono canvas piccoli, restano alla
-  densità piena. Lo script non c'entrava: costa 1–2 ms per fotogramma,
-  come prima del refactoring. Un collaudo in `test/strumenti.test.js`
-  fissa le dimensioni del canvas per cinque schermi.
-
-### Cambiato
-- **Bordi e consiglio di rotta escono da `game.js`.** Il polare
-  memorizzato, le andature di massima VMG e il piano dei bordi stanno in
-  `src/sim/bordi.js`; la griglia, il Dijkstra e il bordeggio del
-  consiglio in `src/sim/consiglio.js`, con un ambiente (`amb`: polare,
-  isole, vento, corrente, cronometro) come primo argomento al posto di
-  `world`, `barcaId` e `windAt` globali. Era l'ultimo pezzo di conti del
-  piano: ora tutto quello che decide come va la barca e dove conviene
-  andare sta in `src/sim/`, e si può chiedere per uno scafo che non è
-  quello in acqua.
-  Nessun numero si è mosso: l'impronta del consiglio (tre barche, 150
-  piani di bordi, otto traversate col meteo spento e acceso) è identica
-  byte per byte, e così quelle di vento e fisica. Per tenerla identica le
-  memorie del polare restano condivise fra le barche: non sono
-  trasparenti — tengono il primo vento caduto in un mezzo m/s — e
-  separarle spostava di mezzo secondo il tempo di una traversata. È
-  scritto in `src/sim/bordi.js`; correggerlo è un cambio di gioco, non di
-  struttura.
-- **`test/sim.test.js`, un collaudo in più.** Le andature del gioco e del
-  modulo coincidono, e il consiglio chiamato da solo gira attorno a
-  un'isola restando in acqua.
+### Aggiunto
+- **Il registro dei comandi: la stessa partita, rifatta.** Col seme, il
+  passo fisso e le raffiche legate alla barca, una partenza più quello che
+  ha fatto il timoniere basta a rifare la navigazione cifra per cifra.
+  Ora quel "quello che ha fatto" viene scritto: è la base per un fantasma
+  che sia una rigiocata vera, e per rivedere una traversata.
+  Non si registrano i gesti — tastiera, rotella, dita, menù, consiglio di
+  rotta sono troppe strade, e dimenticarne una vorrebbe dire un rigioco che
+  diverge in silenzio — ma i **controlli** che i gesti cambiano: barra,
+  cavallino, scotte, terzaroli, vele, pilota, rotta impostata, regolazione
+  automatica, vento, mare facile, meteo, barca, la manovra in corso, il pad
+  del timone. All'inizio di ogni passo si guarda cosa è cambiato dalla fine
+  di quello prima: lì in mezzo la simulazione non gira, quindi l'ha fatto
+  il timoniere, da qualunque strada. Si scrive il valore esatto. In più i
+  tasti **tenuti**, che il passo legge mentre gira.
+  Un registro comincia a ogni partenza con una fotografia di tutto quello
+  che la simulazione legge — per questo `mulberry32` sa ora dire a che
+  punto è, senza cambiare un numero della sequenza. Pesa poco: quasi quattro
+  minuti simulati di comandi fitti stanno in 4 kB. Il costo non si misura
+  (0,447 ms per fotogramma a 16× nella harness contro 0,438).
+  `registroCorrente()` e `rigioca(reg)` per ora non hanno un pulsante:
+  dove tenerli e come guardarli viene dopo, insieme al fantasma.
+- **`test/registro.test.js`, sei collaudi.** Il più grosso registra una
+  partita che passa da tutte le strade di comando di oggi, cominciata a
+  metà, e la rigioca a 16× invece che a 4× con la tastiera vera che prova a
+  governare: identica fino all'ultima cifra, raffiche comprese. Provato a
+  rompere — una scotta tolta dai controlli, o la tastiera lasciata passare
+  durante il rigioco — e diventa rosso.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

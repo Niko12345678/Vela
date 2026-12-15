@@ -9,7 +9,7 @@ pianificata → pianificazione dei bordi → consiglio di rotta → carta
 nautica → giornale di bordo → carriera → salvataggio portatile → ripresa
 della sessione → interfaccia della carriera → tutorial → ciclo.
 
-Sei cose da sapere prima di toccarlo:
+Sette cose da sapere prima di toccarlo:
 
 - **Il tempo avanza a passi fissi.** `frame(now)`, in fondo al file,
   ritaglia il `dt` vero in `[0, 0.05]` (il commento sul negativo è la
@@ -26,6 +26,13 @@ Sei cose da sapere prima di toccarlo:
   Gli smorzamenti della fisica (`src/sim/fisica.js`) restano espressi **per unità di
   tempo**, mai per passo: è l'errore che ha bloccato la barca sugli
   scogli, e il passo potrebbe cambiare ancora.
+- **Il registro dei comandi** (sezione sua, prima del ciclo) scrive a ogni
+  passo i **controlli** cambiati dal timoniere fra un passo e l'altro, più
+  i tasti tenuti. Un comando nuovo che cambia qualcosa che il passo legge
+  va aggiunto a `controlli()` e `applicaControlli()`; un tasto nuovo da
+  tenere premuto va in coda a `TASTI_REGISTRATI` (`src/sim/registro.js`)
+  e letto da `tasti`, non da `keys`. Altrimenti il rigioco diverge, e
+  `test/registro.test.js` lo deve vedere: aggiungigli la strada nuova.
 - **Il ciclo si ferma da solo** quando c'è un pannello aperto (aiuto,
   carta, giornale, conferma) o `game.paused`.
 - **`windAt(x,y)`** è chiamata centinaia di migliaia di volte per
@@ -73,7 +80,8 @@ la costa e l'ombra (`landDepth`, `seaward`, `buildShade`), il polare
 memorizzato e i bordi (`polareMemo`, `bordiPer`), il consiglio di rotta
 (`consigliaRotta` e la sua catena), il caso con seme (`hashStr`, `mulberry32`,
 `flusso`), nascita, deriva e rinascita delle raffiche (`nuovaRaffica`,
-`derivaRaffiche`). Qui ne restano gli
+`derivaRaffiche`), e la parte pura del registro dei comandi
+(`mascheraTasti`, `tastiDaMaschera`, `differenze`). Qui ne restano gli
 involucri, che passano la barca corrente `K`, il flusso giusto o le
 variabili del gioco (raffiche, ombre, meteo): chi le
 chiama non cambia. Una correzione al modello va fatta **là**, non qui; e

@@ -351,6 +351,7 @@ function resetBoat(){
   piano.i=0;piano.da={x:boat.x,y:boat.y};
   if(world.ports) startVoyage(nearestPort(boat.x,boat.y));
   say("Al via da "+(voy?voy.from:"—"));
+  registroInizia();                     // ogni partenza è un registro nuovo
 }
 /* Il seme è una parola qualunque: la stessa parola rifà la stessa carta.
    Di default non ne fissiamo una — se ne pesca una a caso e la si scrive
@@ -370,7 +371,9 @@ function semeNuovo(){
   if(el) el.value=s;
   return s;
 }
+let semeMondo="";      // la parola della carta in uso: il registro dei comandi la porta con sé
 function newWorld(seedStr){
+  semeMondo=String(seedStr);
   world=mapMode==="ionio"?ionianWorld():genWorld(seedStr);
   meteoSemina(seedStr);                 // stessa parola, stessa giornata di vento
   world.corrente=buildCorrente(world.islands,world.size,seedStr);
@@ -488,7 +491,7 @@ function autopilot(dt){
   if(!game.pilot)return;
   if(game.pilot===1){
     // richiamo elastico: la barra torna piano al centro se non la tieni
-    const L=keys["arrowleft"]||keys["a"], R=keys["arrowright"]||keys["d"];
+    const L=tasti["arrowleft"]||tasti["a"], R=tasti["arrowright"]||tasti["d"];
     if(!L&&!R) boat.rudderCmd-=(boat.rudderCmd-boat.rudderTrim)*Math.min(1,1.9*dt);   // torna al cavallino, non al centro
     return;
   }
@@ -800,12 +803,15 @@ function comando(k,shift){
   if(k===" ") centraBarra(shift);
 }
 
+/* Legge `tasti`, non `keys`: di solito sono la stessa cosa, ma quando si
+   rigioca un registro `tasti` sono quelli registrati (vedi «registro dei
+   comandi»), e la tastiera vera non deve poter governare la barca. */
 function input(dt){
-  const L=keys["arrowleft"]||keys["a"], R=keys["arrowright"]||keys["d"];
+  const L=tasti["arrowleft"]||tasti["a"], R=tasti["arrowright"]||tasti["d"];
   /* Una mano sulla barra o sulle scotte annulla la manovra assistita, anche
      a metà virata: chi tocca comanda. */
-  if(manovra&&(L||R||keys["arrowup"]||keys["arrowdown"]||keys["w"]||keys["s"]||
-               keys["q"]||keys["e"]||keys[","]||keys["."]))
+  if(manovra&&(L||R||tasti["arrowup"]||tasti["arrowdown"]||tasti["w"]||tasti["s"]||
+               tasti["q"]||tasti["e"]||tasti[","]||tasti["."]))
     manovraFine("Manovra interrotta — hai la barra");
   if(game.pilot>=2){
     // con l'autotimoniere inserito il timone corregge la ROTTA IMPOSTATA
@@ -820,17 +826,17 @@ function input(dt){
   // cavallino: cinque volte più fine delle frecce, e sposta il neutro con sé
   if(game.pilot<2){
     const ct=0.22*dt;
-    if(keys[","]&&!keys["."]) setCavallino(boat.rudderTrim-ct);
-    else if(keys["."]&&!keys[","]) setCavallino(boat.rudderTrim+ct);
+    if(tasti[","]&&!tasti["."]) setCavallino(boat.rudderTrim-ct);
+    else if(tasti["."]&&!tasti[","]) setCavallino(boat.rudderTrim+ct);
   }
   if(!game.auto){
-    const rate=50*D2R*dt, both=!!keys["shift"];
-    const IN=keys["arrowup"]||keys["w"], OUT=keys["arrowdown"]||keys["s"];
+    const rate=50*D2R*dt, both=!!tasti["shift"];
+    const IN=tasti["arrowup"]||tasti["w"], OUT=tasti["arrowdown"]||tasti["s"];
     if(IN){boat.trim=clamp(boat.trim-rate,0,90*D2R); if(both)boat.jib=clamp(boat.jib-rate,0,80*D2R);}
     if(OUT){boat.trim=clamp(boat.trim+rate,0,90*D2R); if(both)boat.jib=clamp(boat.jib+rate,0,80*D2R);}
     const mx=boat.spi?90*D2R:80*D2R;
-    if(keys["q"])boat.jib=clamp(boat.jib-rate,0,mx);
-    if(keys["e"])boat.jib=clamp(boat.jib+rate,0,mx);
+    if(tasti["q"])boat.jib=clamp(boat.jib-rate,0,mx);
+    if(tasti["e"])boat.jib=clamp(boat.jib+rate,0,mx);
   }
   joyInput(dt);
 }
@@ -3933,6 +3939,7 @@ function riprendiSessione(s){
   cam.x=boat.x;cam.y=boat.y;
   gusts=[];for(let i=0;i<14;i++)gusts.push(newGust(true));
   streaks=[];for(let i=0;i<160;i++)streaks.push(spawnStreak(true));
+  registroInizia();                     // la partita ripresa ricomincia a registrare da qui
   return true;
 }
 async function caricaSessione(){
@@ -4256,6 +4263,149 @@ document.getElementById("tutskip").onclick=e=>{e.currentTarget.blur();tutNext();
 document.getElementById("tutquit").onclick=e=>{e.currentTarget.blur();tutQuit();};
 document.getElementById("tutb").onclick=e=>{e.currentTarget.blur();tutStart();};
 
+/* Il contatore del passo fisso (vedi «loop», in fondo): sta qui perché il
+   registro qui sotto lo legge già all'avvio, prima che il ciclo esista. */
+const PASSO_LOGICO=1/120;
+let passoAcc=0, passiFatti=0;
+
+/* ══════════════════ registro dei comandi ══════════════════
+   Dal seme, dal passo fisso e dalle raffiche legate alla barca discende
+   che la stessa partenza con gli stessi comandi rifà la stessa
+   navigazione, cifra per cifra. Questa sezione tiene i comandi.
+
+   Non registra i gesti — tasti, rotella, dita, menù, consiglio di rotta:
+   sono troppe strade, e dimenticarne una vorrebbe dire un rigioco che
+   diverge in silenzio. Registra i **controlli**, cioè quello che i gesti
+   cambiano: barra, cavallino, scotte, terzaroli, vele, pilota, rotta
+   impostata, regolazione automatica, vento di riferimento, mare facile,
+   meteo vivo, barca, la manovra in corso e il pad del timone. All'inizio
+   di ogni passo logico si guarda cosa è diverso da com'era alla fine del
+   passo prima: lì in mezzo la simulazione non gira, quindi qualunque
+   differenza l'ha fatta il timoniere, da qualunque strada sia passato. Si
+   scrive il valore esatto, non lo scarto, così il rigioco non accumula
+   arrotondamenti. In più si scrivono i tasti **tenuti** (frecce, Q/E,
+   virgola e punto, Maiusc), perché quelli il passo li legge mentre gira.
+
+   Un registro comincia a ogni partenza — `resetBoat`, quindi anche
+   `newWorld`, e la ripresa di una sessione — con una fotografia di tutto
+   quello che la simulazione legge: barca, cronometro, raffiche, lo stato
+   dei loro generatori, fasi del meteo. Rifà la barca e il vento, non la
+   carriera né il giornale: quelli guardano la barca, non la muovono.
+
+   **Un controllo nuovo** — qualunque cosa il giocatore possa cambiare e
+   che il passo logico legga — va aggiunto a `controlli()` e ad
+   `applicaControlli()`, o il rigioco smette di tornare. Il collaudo in
+   test/registro.test.js passa da tutte le strade che ci sono oggi. */
+const REGISTRO_V=1;
+const REGISTRO_MAX=400000;       // eventi: ore di navigazione fitta; oltre si smette e lo si dice
+let registro=null;               // quello che si sta scrivendo
+let rigioco=null;                // {reg, i, p0} mentre si rifà un registro
+let tasti=keys;                  // cosa leggono input() e autopilot()
+let ultimiControlli=null, ultimaMaschera=0;
+
+const copia=o=>o==null?o:JSON.parse(JSON.stringify(o));
+function controlli(){
+  return {barca:barcaId, rudderCmd:boat.rudderCmd, rudderTrim:boat.rudderTrim,
+          trim:boat.trim, jib:boat.jib, reef:boat.reef, spi:boat.spi,
+          jibFurled:boat.jibFurled, jibBack:boat.jibBack,
+          pilot:game.pilot, pilotTgt:game.pilotTgt, auto:game.auto,
+          windBase, windDirBase, assist, meteoDin,
+          manovra:manovra?copia(manovra):null, joyOn:joy.on, joyX:joy.timone.x};
+}
+/* Scrive i controlli presenti in `c`. La barca per prima, perché
+   setBarca() rimette a posto terzaroli e fiocco: i valori registrati
+   vengono dopo e hanno l'ultima parola. */
+function applicaControlli(c){
+  if("barca" in c && c.barca!==barcaId) setBarca(c.barca);
+  for(const k of ["rudderCmd","rudderTrim","trim","jib","reef","spi","jibFurled","jibBack"])
+    if(k in c) boat[k]=c[k];
+  for(const k of ["pilot","pilotTgt","auto"]) if(k in c) game[k]=c[k];
+  if("windBase" in c) windBase=c.windBase;
+  if("windDirBase" in c) windDirBase=c.windDirBase;
+  if("assist" in c) assist=c.assist;
+  if("meteoDin" in c) meteoDin=c.meteoDin;
+  if("manovra" in c) manovra=copia(c.manovra);
+  if("joyOn" in c) joy.on=c.joyOn;
+  if("joyX" in c) joy.timone.x=c.joyX;
+}
+function fotografia(){
+  const b=copia(boat); b.wake=[];                 // la scia è disegno, e pesa
+  return {barca:barcaId, boat:b,
+          game:{t:game.t,started:game.started,clock:game.clock,next:game.next,done:game.done},
+          gusts:copia(gusts), rngR:rngRaffiche.stato(), rngT:rngTratti.stato(),
+          meteoFasi:meteoFasi.slice(), k:SIM.mascheraTasti(keys), c:controlli()};
+}
+function registroInizia(){
+  if(rigioco) return;                             // il rigioco ha la sua partenza
+  registro={v:REGISTRO_V, gioco:"vela", modo:mapMode, seme:semeMondo,
+            foto:fotografia(), eventi:[], p0:passiFatti};
+  ultimiControlli=registro.foto.c; ultimaMaschera=registro.foto.k;
+}
+/* Il registro così com'è adesso, chiuso e pronto da portare via: una
+   copia, perché quello vero continua a scriversi. `n` è quanti passi
+   copre. Niente funzioni né riferimenti: è JSON, come il salvataggio. */
+function registroCorrente(){
+  if(!registro) return null;
+  const r=copia(registro); r.n=passiFatti-registro.p0; delete r.p0;
+  return r;
+}
+function registroPasso(){
+  if(rigioco){ rigiocoPasso(); return; }
+  if(!registro||registro.troncato) return;
+  const ora=controlli(), d=SIM.differenze(ultimiControlli,ora), m=SIM.mascheraTasti(keys);
+  if(!d&&m===ultimaMaschera) return;
+  if(registro.eventi.length>=REGISTRO_MAX){ registro.troncato=true; return; }
+  const e={p:passiFatti-registro.p0};
+  if(d) e.c=d;
+  if(m!==ultimaMaschera){ e.k=m; ultimaMaschera=m; }
+  registro.eventi.push(e);
+}
+function registroFinePasso(){
+  if(registro||rigioco) ultimiControlli=controlli();
+}
+
+/* ── il rigioco ──
+   Rifà la carta dal seme, rimette la fotografia e da lì, a ogni passo,
+   prima annulla quello che la tastiera vera ha toccato — durante un
+   rigioco non governa nessuno — poi scrive i controlli registrati per quel
+   passo. Finito il registro, la barca torna a chi sta alla tastiera, nello
+   stato esatto in cui l'aveva lasciata chi l'ha registrato. */
+function rigioca(reg){
+  if(!reg||reg.v!==REGISTRO_V||!reg.foto||!Array.isArray(reg.eventi)) return false;
+  rigioco=null;
+  mapMode=reg.modo==="rnd"?"rnd":"ionio";
+  newWorld(reg.seme);
+  const f=reg.foto;
+  setBarca(f.barca);
+  Object.assign(boat,copia(f.boat)); boat.wake.length=0;
+  Object.assign(game,f.game);
+  gusts=copia(f.gusts);
+  rngRaffiche=SIM.mulberry32(f.rngR); rngTratti=SIM.mulberry32(f.rngT);
+  meteoFasi=f.meteoFasi.slice();
+  applicaControlli(f.c);
+  cam.x=boat.x; cam.y=boat.y;
+  registro=null;
+  rigioco={reg, i:0, p0:passiFatti};
+  ultimiControlli=controlli();
+  tasti=SIM.tastiDaMaschera(f.k);
+  return true;
+}
+function rigiocoPasso(){
+  const r=rigioco, p=passiFatti-r.p0;
+  if(p>=r.reg.n){ rigiocoFine(); return; }
+  applicaControlli(ultimiControlli);              // la tastiera vera non conta
+  while(r.i<r.reg.eventi.length&&r.reg.eventi[r.i].p===p){
+    const e=r.reg.eventi[r.i++];
+    if(e.c) applicaControlli(e.c);
+    if("k" in e) tasti=SIM.tastiDaMaschera(e.k);
+  }
+}
+/* Il registro è finito: la barca è di nuovo tua, e da qui si registra. */
+function rigiocoFine(){
+  rigioco=null; tasti=keys;
+  registroInizia();
+}
+
 /* ══════════════════ loop ══════════════════ */
 fillBarche();
 newWorld(semeCorrente());
@@ -4297,9 +4447,10 @@ if(innerWidth<640||innerHeight<560) toggleMenu();
 
    Tutto quello che decide come va la barca sta in `passoLogico`; resta nel
    fotogramma solo quello che si guarda — tratteggi, tutorial, avvisi. */
-const PASSO_LOGICO=1/120;
-let passoAcc=0, passiFatti=0;
+// PASSO_LOGICO, passoAcc e passiFatti sono dichiarati prima del registro dei
+// comandi: il primo newWorld dell'avvio apre già un registro, e li legge
 function passoLogico(dt){
+  registroPasso();           // per primo: quello che il timoniere ha cambiato fra un passo e l'altro
   game.t+=dt;
   input(dt);
   manovraUpdate(dt);         // prima dell'autotimoniere: se governa lei, l'altro non c'è
@@ -4310,6 +4461,7 @@ function passoLogico(dt){
   voyUpdate(dt);
   pianoUpdate();
   passiFatti++;
+  registroFinePasso();
 }
 let last=performance.now();
 function frame(now){

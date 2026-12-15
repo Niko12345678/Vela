@@ -16,3 +16,4 @@ export * from "./costa.js";
 export * from "./vento.js";
 export * from "./bordi.js";
 export * from "./consiglio.js";
+export * from "./registro.js";
