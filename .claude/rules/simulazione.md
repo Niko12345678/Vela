@@ -25,8 +25,9 @@ paths:
   di una voce di `src/data/barche.json`), mai una variabile globale: è
   quello che permette di chiedere il polare di due scafi insieme. Il `K`
   globale esiste solo in `game.js`, negli involucri.
-- `game.pilot`: 0 barra libera, 1 richiamo al centro, 2 rotta bussola,
-  3 angolo del vento. È già cambiata una volta e ha rotto due test.
+- `game.pilot`: 0 spento, 2 rotta bussola, 3 angolo del vento. L'1 era il
+  richiamo al centro, tolto: i numeri restano perché li portano registri e
+  record salvati, e un 1 che arriva da lì diventa 0. Z gira 0 → 2 → 3 → 0.
 - Scala geografica **1:6** (`SCALE_GEO`): le miglia mostrate sono quelle
   vere, il tempo reale sarebbe sei volte il cronometro, la velocità in nodi
   è invece quella effettiva della barca. Mescolare le unità ha già prodotto

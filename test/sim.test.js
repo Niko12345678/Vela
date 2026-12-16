@@ -81,7 +81,7 @@ test("il gioco e src/sim dicono gli stessi numeri, per ogni barca", async () => 
 const NAVIGA = (k, barca, sec) => {
   const avvisi = [];
   const ing = {
-    vento: { from: 0, spd: 7 }, corrente: { x: 0, y: 0 },
+    vento: { from: 0, spd: 7 },
     fondo: () => -1000, versoMare: () => ({ x: 0, y: -1 }),
     raggio: 1e9, auto: true, assist: 0.55,
     avvisa: t => avvisi.push(t), puoAvvisare: () => true
@@ -158,7 +158,7 @@ test("vento e ombra: il gioco e src/sim dicono lo stesso vento", async () => {
 
 /* Bordi e consiglio di rotta (src/sim/bordi.js, src/sim/consiglio.js)
    girano da soli: la barca arriva come polare memorizzato, la carta come
-   isole, vento e corrente come funzioni. */
+   isole, il vento come funzione. */
 test("bordi e consiglio girano da soli, e il gioco dice le stesse andature", async () => {
   const r = await runInGame(`
     const out = {};
@@ -174,7 +174,7 @@ test("bordi e consiglio girano da soli, e il gioco dice le stesse andature", asy
   const lato = 600, p = [-lato, -lato, lato, -lato, lato, lato, -lato, lato];
   const isola = { n: "", l: null, p, x0: -lato, y0: -lato, x1: lato, y1: lato, hw: 60 };
   const amb = { P: SIM.polareMemo(FLOTTA.barche.crociera11.k), isole: [isola],
-                vento: () => ({ from: 0, spd: 7 }), corrente: () => ({ x: 0, y: 0 }), t0: 0 };
+                vento: () => ({ from: 0, spd: 7 }) };
   const c = SIM.consigliaRotta(amb, -3000, 0, 3000, 0);
   assert.ok(c && c.punti.length >= 2, "attorno a un'isola serve almeno un punto in più dell'arrivo");
   let da = c.da;
