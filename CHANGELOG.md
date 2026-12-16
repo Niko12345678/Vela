@@ -9,6 +9,24 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 
 ## Non rilasciato
 
+### Cambiato
+- **Grafica più rifinita, senza costare di più.** Nicola ha scelto la
+  strada del 2D rifinito invece di three.js, per restare semplici e per
+  la lentezza già segnalata. La barca ha un'ombra sull'acqua, e anche le
+  vele ne hanno una, più lontana perché sono alte; lo scafo è chiaro dal
+  lato del sole, con falchetta e tuga; le vele hanno la pancia in ombra.
+  Dietro la poppa si apre la scia a V, oltre alla schiuma al centro. Le
+  coste hanno la risacca bianca e la battigia bagnata, e i bassifondi
+  sono un po' più chiari. Il sole è fisso a nord-ovest: un'ombra che gira
+  con l'ora distrarrebbe dalle vele.
+  Provate e scartate due cose, che pesavano più di quanto davano:
+  disegnare coste e fondale una volta in un'immagine e ricopiarla (su un
+  browser senza scheda video la copia costa più delle coste: a 4K da 75 a
+  35 fotogrammi) e una terza fascia di fondale più al largo (da 70 a 40).
+  Misurato su build di produzione, in Chromium senza scheda video: stessi
+  fotogrammi di prima entro il rumore della misura. Non tocca la
+  simulazione: golden test ferma.
+
 ### Aggiunto
 - **Le Sporadi, seconda carta vera.** Nicola le ha chieste tenendo la
   mappa casuale: si scelgono dalla tendina «Mappa». Skiathos, Skopelos,
@@ -22,53 +40,5 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
   due sorgenti (Gioura e Skantzoura); `ionian.json` si rigenera identico.
   `test/sporadi.test.js` controlla porti e boe in acqua e la ripresa della
   sessione sulla carta giusta.
-
-### Rimosso
-- **Le correnti di marea.** Nel Mediterraneo la marea è di dieci-trenta
-  centimetri e le correnti quasi non ci sono: già ridotte a 0,2 nodi al
-  largo, spostavano la velocità sul fondo del 3–6% e solo col mare vivo
-  acceso. In cambio pesavano circa trecento righe fra fisica, strumenti,
-  carta, previsione, rosa e consiglio di rotta, più undici collaudi.
-  Nicola ha scelto di toglierle dopo l'analisi sul feature creep. Il
-  passo di fisica non riceve più `corrente`, la riga «sul fondo» sparisce
-  dagli strumenti, la previsione mostra solo il vento e il consiglio di
-  rotta torna a contare il tempo sull'acqua. Il mare vivo resta: il vento
-  continua a girare con le ore. La golden test non si è mossa: senza mare
-  vivo la corrente era già zero.
-- **Il «richiamo al centro» del pilota.** Con la barra che tiene la rotta
-  accesa di serie era un doppione peggiore: riportava la barra al
-  cavallino ma non lo spostava, e siccome il pilota spegne la barra
-  assistita, chi premeva Z una volta si ritrovava con meno aiuto di prima.
-  Ora Z gira su tre passi: rotta, vento, spento. I numeri del pilota
-  restano 2 e 3, perché li portano i registri e i record già salvati; un
-  1 che arriva da un registro vecchio diventa barra libera. Anche il testo
-  d'aiuto sul governo, che diceva ancora che la barra resta dove la metti,
-  ora racconta la barra assistita.
-
-### Cambiato
-- **Un solo selettore per gli aiuti: pieni, pochi, nessuno.** Le caselle
-  «Mare facile» e «Barra che tiene la rotta» erano sparse, e partenza
-  assistita e avvisi non avevano un interruttore. Ora il selettore
-  «Aiuti» li comanda insieme. Pieni: mare facile (con lui la partenza
-  assistita), barra che tiene la rotta, avvisi. Pochi: mare vero, ma barra
-  e avvisi restano. Nessuno: tutto a mano. T, Z e O restano tasti, perché
-  sono azioni. Nato dall'analisi sul feature creep: nove aiuti, troppi
-  interruttori.
-- **Il fermabarra si sposta da solo, a mano solo K.** `,` `.` e
-  Alt+Maiusc+rotella spostavano il neutro della barra a mano, ma da quando
-  la barra che tiene la rotta lo sposta da sé erano tre comandi in più per
-  la stessa cosa. Restano K (fissalo qui) e Maiusc+Spazio (azzeralo). Le
-  due lettere restano nella maschera del registro perché l'ordine dei bit
-  è quello dei registri salvati; un record vecchio che le usava può dare
-  un fantasma un po' diverso.
-- **Termini nautici corretti.** Nicola ha chiesto di verificarli.
-  «Cavallino» nella vela è la curvatura del ponte, non il punto a cui
-  torna la barra: nel testo del gioco diventa **fermabarra**, come il
-  blocca-barra che in barca la tiene ferma con una cima di traverso al
-  pozzetto (nel codice `rudderTrim` e `setCavallino` restano). La barca
-  ferma con la prua nel vento non è «in panne», che è la cappa voluta, ma
-  **nei ferri**. «Puggiare» diventa **poggiare**, la forma corrente.
-  Riscritti anche l'aiuto «Tenere la rotta» e il passo «La barra» del
-  tutorial, che descrivevano ancora la barra che resta dove la lasci.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

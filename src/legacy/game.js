@@ -1494,16 +1494,31 @@ function islandPath(is){
   for(let i=2;i<p.length;i+=2) ctx.lineTo(p[i],p[i+1]);
   ctx.closePath();
 }
+
+/* ── fondale e terre ──
+   Attorno alle terre il mare schiarisce a fasce, come le isobate di una
+   carta nautica, e sulla riva c'è la risacca. Non è batimetria vera — la
+   carta non ha le profondità — è la distanza dalla riva.
+   Il disegno costa in proporzione all'area dei tratti, e le fasce sono
+   tratti larghi quanto mezzo chilometro: una terza fascia più al largo,
+   provata, portava un 4K da 70 a 40 fotogrammi. Le fasce restano due,
+   cambiano solo i colori.
+   Provato e scartato anche disegnare fondale e terre una volta in
+   un'immagine fuori schermo e ricopiarla: senza scheda video ricopiare
+   un'immagine grande quanto lo schermo costa più che ritracciare le coste
+   (4K: da 75 a 35 fotogrammi). */
 function drawIsland(is,v,z){
   if(is.x1+is.hw*3<v.x0||is.x0-is.hw*3>v.x1||is.y1+is.hw*3<v.y0||is.y0-is.hw*3>v.y1)return;
   const w=is.hw;
   ctx.lineJoin="round";ctx.lineCap="round";
   islandPath(is);
-  ctx.strokeStyle="rgba(61,146,171,.28)";ctx.lineWidth=w*4.4;ctx.stroke();   // secca esterna
-  ctx.strokeStyle="rgba(61,146,171,.42)";ctx.lineWidth=w*1.9;ctx.stroke();   // bassofondo
+  ctx.strokeStyle="rgba(61,146,171,.28)";ctx.lineWidth=w*4.4;ctx.stroke();  // secca esterna
+  ctx.strokeStyle="rgba(96,178,194,.40)";ctx.lineWidth=w*1.9;ctx.stroke();  // bassofondo
+  ctx.strokeStyle="rgba(236,246,244,.40)";ctx.lineWidth=4/z;ctx.stroke();   // la risacca
   ctx.fillStyle=C("--land");ctx.fill();
   ctx.save();ctx.clip();
   ctx.strokeStyle=C("--sand");ctx.lineWidth=w*1.5;ctx.stroke();              // spiaggia, solo dentro
+  ctx.strokeStyle="rgba(150,128,84,.35)";ctx.lineWidth=w*0.35;ctx.stroke();  // battigia bagnata
   ctx.restore();
   ctx.strokeStyle="rgba(10,36,51,.45)";ctx.lineWidth=2/z;ctx.stroke();
   if(is.n && is.l){                                                           // toponimo
@@ -1579,36 +1594,82 @@ function drawRotazione(){
   ctx.closePath();ctx.fill();
   ctx.lineCap="butt";ctx.restore();
 }
+/* La scia: la schiuma al centro, come prima, più le due onde che si
+   aprono a V dietro la poppa. Ogni punto della scia è largo quanto è
+   vecchio — i punti nascono ogni 3,5 unità di strada — e l'apertura è
+   un po' meno dei 19° veri, che su una barca così piccola a schermo
+   sembrerebbero troppi. Più la barca va, più la scia si vede. */
+const SCIA_PASSO=3.5, SCIA_APERTURA=0.28;
 function drawWake(){
-  if(boat.wake.length<3)return;
+  const w=boat.wake, n=w.length;
+  if(n<3)return;
   ctx.lineCap="round";
-  for(let i=1;i<boat.wake.length;i++){
-    const a=(1-i/boat.wake.length);
-    ctx.strokeStyle="rgba(255,255,255,"+(a*0.16*clamp(boat.wake[i].s/3,0,1)).toFixed(3)+")";
+  for(let i=1;i<n;i++){
+    const a=(1-i/n);
+    ctx.strokeStyle="rgba(255,255,255,"+(a*0.20*clamp(w[i].s/3,0,1)).toFixed(3)+")";
     ctx.lineWidth=1+a*3.4;
-    ctx.beginPath();ctx.moveTo(boat.wake[i-1].x,boat.wake[i-1].y);ctx.lineTo(boat.wake[i].x,boat.wake[i].y);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(w[i-1].x,w[i-1].y);ctx.lineTo(w[i].x,w[i].y);ctx.stroke();
+  }
+  // le onde a V, a gruppi di dieci segmenti: un tratto per gruppo e lato,
+  // non uno per segmento, che a 4K si sentiva
+  const G=10, vel=clamp(w[1].s/3,0,1);
+  for(let g0=1;g0<n-1;g0+=G){
+    const a=1-(g0+Math.min(n-1,g0+G))/2/n;
+    ctx.strokeStyle="rgba(236,246,244,"+(a*0.30*vel).toFixed(3)+")";
+    ctx.lineWidth=0.4+a*0.7;
+    ctx.beginPath();
+    for(const lato of [1,-1]){
+      for(let i=g0;i<=Math.min(n-1,g0+G);i++){
+        const p=w[i], q=w[i-1], dx=q.x-p.x, dy=q.y-p.y, l=Math.hypot(dx,dy)||1;
+        const off=K.LOA*0.15+i*SCIA_PASSO*SCIA_APERTURA;
+        const x=p.x-dy/l*off*lato, y=p.y+dx/l*off*lato;
+        if(i===g0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+    }
+    ctx.stroke();
   }
   ctx.lineCap="butt";
 }
+/* Il sole sta a nord-ovest, fisso: le ombre cadono a sud-est. Non segue
+   l'ora del giorno, perché un'ombra che gira distrae da quello che conta
+   (le vele), e di notte la velatura del cielo la spegne comunque. */
+const SOLE={x:-0.6,y:-0.8};
 function drawBoat(){
   const L=K.LOA, B=L*0.32;
+  const hs=1-Math.abs(boat.heel)*0.28;                 // sbandamento visto dall'alto
+  const scafo=(k)=>{
+    ctx.beginPath();
+    ctx.moveTo(0,-L*0.55*k);
+    ctx.bezierCurveTo(B*0.62*k,-L*0.24*k, B*0.5*k,L*0.22*k, B*0.38*k,L*0.45*k);
+    ctx.lineTo(-B*0.38*k,L*0.45*k);
+    ctx.bezierCurveTo(-B*0.5*k,L*0.22*k,-B*0.62*k,-L*0.24*k,0,-L*0.55*k);
+    ctx.closePath();
+  };
+  // l'ombra dello scafo sull'acqua, appena spostata: la barca galleggia
+  ctx.save();
+  ctx.translate(boat.x-SOLE.x*L*0.07,boat.y-SOLE.y*L*0.07);ctx.rotate(boat.h);ctx.scale(hs,1);
+  scafo(1);ctx.fillStyle="rgba(2,20,32,.30)";ctx.fill();
+  ctx.restore();
+
   ctx.save();
   ctx.translate(boat.x,boat.y);ctx.rotate(boat.h);
-  const hs=1-Math.abs(boat.heel)*0.28;                 // sbandamento visto dall'alto
+  // dove sta il sole visto dalla barca, per la luce sullo scafo e l'ombra delle vele
+  const ch=Math.cos(boat.h), sh=Math.sin(boat.h);
+  const sole={x:SOLE.x*ch+SOLE.y*sh, y:-SOLE.x*sh+SOLE.y*ch};
   ctx.save();ctx.scale(hs,1);ctx.translate(boat.heel*B*0.5,0);
 
-  // scafo
-  ctx.beginPath();
-  ctx.moveTo(0,-L*0.55);
-  ctx.bezierCurveTo(B*0.62,-L*0.24, B*0.5,L*0.22, B*0.38,L*0.45);
-  ctx.lineTo(-B*0.38,L*0.45);
-  ctx.bezierCurveTo(-B*0.5,L*0.22,-B*0.62,-L*0.24,0,-L*0.55);
-  ctx.closePath();
-  ctx.fillStyle="#f4efe2";ctx.fill();
+  // scafo: chiaro dalla parte del sole, più scuro dall'altra
+  scafo(1);
+  const gs=ctx.createLinearGradient(-sole.x*B*0.5,-sole.y*B*0.5,sole.x*B*0.5,sole.y*B*0.5);
+  gs.addColorStop(0,"#d9d1bc");gs.addColorStop(1,"#fbf8ee");
+  ctx.fillStyle=gs;ctx.fill();
   ctx.strokeStyle="rgba(10,36,51,.55)";ctx.lineWidth=0.35;ctx.stroke();
-  // pozzetto
+  scafo(0.84);ctx.strokeStyle="rgba(10,36,51,.16)";ctx.lineWidth=0.25;ctx.stroke();  // falchetta
+  // tuga e pozzetto
+  ctx.fillStyle="#e6dfcc";ctx.strokeStyle="rgba(10,36,51,.22)";ctx.lineWidth=0.2;
+  ctx.beginPath();ctx.ellipse(0,-L*0.04,B*0.22,L*0.13,0,0,TAU);ctx.fill();ctx.stroke();
   ctx.fillStyle="#c9b98f";
-  ctx.beginPath();ctx.ellipse(0,L*0.22,B*0.24,L*0.16,0,0,TAU);ctx.fill();
+  ctx.beginPath();ctx.ellipse(0,L*0.24,B*0.24,L*0.15,0,0,TAU);ctx.fill();
   ctx.restore();
 
   // randa (albero a -0.12L)
@@ -1627,13 +1688,13 @@ function drawBoat(){
     sventato:["rgba(240,226,190,.45)","rgba(232,177,61,.70)"]   // solo spinnaker
   };
   const trimColor=st=>SAILCOL[st]||SAILCOL.cazzata;
-  function sail(ox,oy,ang,len,side,luff,st){
+  function sail(ox,oy,ang,len,side,luff,st,ombra){
     const col=trimColor(st);
     const d=dv(ang), cx=ox+d.x*len, cy=oy+d.y*len;
     const camber=(1-luff)*0.22+0.05;
     const bulge=dv(ang+side*Math.PI/2);
     const mx=(ox+cx)/2+bulge.x*len*camber, myy=(oy+cy)/2+bulge.y*len*camber;
-    ctx.fillStyle=col[0];
+    ctx.fillStyle=ombra||col[0];
     ctx.beginPath();ctx.moveTo(ox,oy);
     if(luff>0.5){                                    // fileggia: il bordo sbatte
       const f=Math.sin(game.t*22+len)*0.16*luff;
@@ -1643,6 +1704,11 @@ function drawBoat(){
       ctx.quadraticCurveTo(mx,myy,cx,cy);ctx.lineTo(ox,oy);
     }
     ctx.closePath();ctx.fill();
+    if(ombra) return;
+    // il volume: la pancia della vela un po' in ombra, la corda in luce
+    const gv=ctx.createLinearGradient((ox+cx)/2,(oy+cy)/2,mx,myy);
+    gv.addColorStop(0,"rgba(255,255,255,.16)");gv.addColorStop(1,"rgba(10,36,51,.16)");
+    ctx.fillStyle=gv;ctx.fill();
     ctx.strokeStyle=col[1];ctx.lineWidth=0.42;ctx.stroke();   // bordo colorato = spia
     ctx.strokeStyle="rgba(10,36,51,.75)";ctx.lineWidth=0.42;  // boma / punta di scotta
     ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(cx,cy);ctx.stroke();
@@ -1664,6 +1730,16 @@ function drawBoat(){
     }
   }
   const my=-L*0.12;
+  /* L'ombra delle vele sull'acqua cade più lontano di quella dello scafo,
+     perché le vele sono alte: è il segno più semplice che la barca non è
+     un foglio. Stessa forma della vela, spostata verso sud-est. */
+  {
+    const o=L*0.30, OMBRA="rgba(2,20,32,.16)";
+    ctx.save();ctx.translate(-sole.x*o,-sole.y*o);
+    if(!boat.spi&&!boat.jibFurled) sail(0,-L*0.55,boat.jibDraw,L*0.40,boat.jibSide,boat.luffJ,boat.stJ,OMBRA);
+    sail(0,my,boat.boomDraw,L*0.44*(0.72+0.28*K.REEF[boat.reef]),boat.boomSide,boat.luff,boat.stM,OMBRA);
+    ctx.restore();
+  }
   if(boat.spi){                                      // spinnaker: grande, tondo, colorato
     const ang=boat.jibDraw, side=boat.boomSide, len=L*0.52;
     const d=dv(ang), cx=d.x*len, cy=-L*0.55+d.y*len;
