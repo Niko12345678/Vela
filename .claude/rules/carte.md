@@ -6,12 +6,12 @@ paths:
 
 # Pipeline delle carte
 
-`npm run charts` esegue `tools/build-charts/build.py` sulla configurazione
-`ionian.yaml`: riquadro geografico, scala, porti, nomi delle terre. Scarica
+`npm run charts` esegue `tools/build-charts/build.py` su ogni configurazione
+(`ionian.yaml`, `sporadi.yaml`): riquadro geografico, scala, porti, nomi delle terre. Scarica
 Natural Earth 10m (serve rete la prima volta, poi resta in
 `tools/build-charts/.cache/`), ritaglia le coste, le ammorbidisce con
 spline Catmull-Rom, garantisce i porti in acqua navigabile connessa e
-scrive `src/data/ionian.json`.
+scrive `src/data/ionian.json` (e `sporadi.json`).
 
 L'output **va committato** e deve rigenerarsi identico: dopo `npm run
 charts`, `git diff src/data/ionian.json` deve risultare vuoto. Se non lo è,
@@ -23,7 +23,9 @@ prima rigenerazione. `src/data/barche.json` non c'entra — quello è scritto
 a mano ed è la sua fonte di verità.
 
 Per aggiungere un'area di navigazione: copia lo YAML, cambia riquadro e
-porti, rilancia.
+porti, aggiungilo allo script `charts`, a `src/data/carte.js`, alla
+harness dei test e alla tendina «Mappa» in `index.html`. La chiave in
+`VELA_CARTE` è il valore della tendina.
 
 Il gioco legge questo JSON, ma non lo importa da sé: `game.js` non può
 avere `import` propri (la harness lo esegue in una `new Function`), quindi

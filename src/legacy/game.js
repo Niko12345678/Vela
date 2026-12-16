@@ -41,17 +41,24 @@ function setBarca(id){
 function barcaCorrente(){ return FLOTTA.barche[barcaId]; }
 
 /* ══════════════════ mondo procedurale ══════════════════ */
-/* Coste reali del Mar Ionio (Natural Earth 10m, interpolate con spline).
-   Comprende la costa della Grecia continentale, ritagliata sul bordo della carta.
-   Skorpios, troppo piccola per quel dato, è ricostruita alla sua posizione.
+/* Coste reali (Natural Earth 10m, interpolate con spline): il Mar Ionio
+   e le Sporadi. Comprendono la terraferma, ritagliata sul bordo della
+   carta. Le isole troppo piccole per quel dato — Skorpios, Peristera —
+   sono ricostruite alla loro posizione.
    Forme e posizioni relative sono vere; le distanze sono ridotte 1:6,
    altrimenti una traversata durerebbe ore.                              */
-/* La carta arriva da src/data/ionian.json, che l'host carica prima del
+/* Le carte arrivano da src/data/*.json, che l'host carica prima del
    gioco: in browser lo fa src/main.js, nei test la harness. Qui non si
    può usare import — la harness esegue questo file dentro una
    new Function, dove una dichiarazione import è un errore di sintassi. */
-const IONIO=globalThis.VELA_CARTE&&globalThis.VELA_CARTE.ionio;
-if(!IONIO) throw new Error("carta del Ionio non caricata: manca globalThis.VELA_CARTE.ionio");
+/* Le carte vere sono tutte uguali per il gioco: stesse chiavi, stessa
+   scala, generate dalla stessa pipeline. La chiave è quella della tendina
+   «Mappa» e del campo `modo` di sessione e registro; "rnd" è la casuale. */
+const CARTE=globalThis.VELA_CARTE||{};
+if(!CARTE.ionio) throw new Error("carta del Ionio non caricata: manca globalThis.VELA_CARTE.ionio");
+const cartaVera=m=>Object.prototype.hasOwnProperty.call(CARTE,m);
+// un `modo` letto da fuori (sessione, registro): o una carta che c'è, o la casuale, o il Ionio
+const modoSano=m=>m==="rnd"||cartaVera(m)?m:"ionio";
 
 let world=null;
 
@@ -234,11 +241,11 @@ function genWorld(seedStr){
   return {islands,marks,ports,shade:buildShade(islands),size:SIZE,start:{x:0,y:0},name:"Arcipelago \u201C"+seedStr+"\u201D"};
 }
 
-function ionianWorld(){
-  const islands=IONIO.isl.map(o=>{const is=mkIsland(o.p.slice(),o.n);is.l=o.l||null;return is;});
-  return {islands,marks:IONIO.marks.map(m=>({x:m.x,y:m.y,n:m.n})),
-          ports:IONIO.ports.map(o=>({n:o.n,x:o.x,y:o.y})),shade:buildShade(islands),geo:IONIO.geo,
-          size:IONIO.size,start:IONIO.start,name:"Mar Ionio"};
+function realWorld(C){
+  const islands=C.isl.map(o=>{const is=mkIsland(o.p.slice(),o.n);is.l=o.l||null;return is;});
+  return {islands,marks:C.marks.map(m=>({x:m.x,y:m.y,n:m.n})),
+          ports:C.ports.map(o=>({n:o.n,x:o.x,y:o.y})),shade:buildShade(islands),geo:C.geo,
+          size:C.size,start:C.start,name:C.name};
 }
 
 /* ══════════════════ stato ══════════════════ */
@@ -377,7 +384,7 @@ function semeNuovo(){
 let semeMondo="";      // la parola della carta in uso: il registro dei comandi la porta con sé
 function newWorld(seedStr){
   semeMondo=String(seedStr);
-  world=mapMode==="ionio"?ionianWorld():genWorld(seedStr);
+  world=cartaVera(mapMode)?realWorld(CARTE[mapMode]):genWorld(seedStr);
   meteoSemina(seedStr);                 // stessa parola, stessa giornata di vento
   world.corrente=buildCorrente(world.islands,world.size,seedStr);
   MARK_R=clamp(world.size/130,45,150);
@@ -2512,7 +2519,7 @@ document.getElementById("reset").onclick=e=>{e.currentTarget.blur();
 document.getElementById("mapsel").onchange=e=>{mapMode=e.target.value;e.target.blur();
   newWorld(semeCorrente());say(world.name);};
 document.getElementById("gen").onclick=()=>{
-  if(mapMode==="ionio"){mapMode="rnd";document.getElementById("mapsel").value="rnd";}
+  if(mapMode!=="rnd"){mapMode="rnd";document.getElementById("mapsel").value="rnd";}
   newWorld(semeCorrente());say(world.name);};
 /* Il ritmo si cambia da due parti — la tendina del menù e i tasti + − 0 —
    e la tendina deve seguire i tasti, altrimenti resta lì a mostrare un
@@ -3980,7 +3987,7 @@ function riprendiSessione(s){
   const x=num(c.x,NaN), y=num(c.y,NaN);
   if(!Number.isFinite(x)||!Number.isFinite(y)) return false;
 
-  const modo=(s.carta&&s.carta.modo==="rnd")?"rnd":"ionio";
+  const modo=modoSano(s.carta&&s.carta.modo);
   const seme=String((s.carta&&s.carta.seme)||"").trim();
   const se=document.getElementById("seed"); if(se&&seme)se.value=seme;
   if(modo!==mapMode||modo==="rnd"){
@@ -4511,7 +4518,7 @@ function registroFinePasso(){
 function rigioca(reg){
   if(!reg||reg.v!==REGISTRO_V||!reg.foto||!Array.isArray(reg.eventi)) return false;
   rigioco=null;
-  mapMode=reg.modo==="rnd"?"rnd":"ionio";
+  mapMode=modoSano(reg.modo);
   newWorld(reg.seme);
   const f=reg.foto;
   setBarca(f.barca);
@@ -4657,7 +4664,7 @@ function fantasmaParte(){
   fantasma=null;
   const reg=voy&&voy.ghost&&voy.ghost.reg;
   if(!registroTravSano(reg)||reg.modo!==mapMode) return;
-  if(mapMode!=="ionio"&&reg.seme!==semeMondo) return;       // un'altra parola è un'altra carta
+  if(!cartaVera(mapMode)&&reg.seme!==semeMondo) return;       // un'altra parola è un'altra carta
   const f=reg.foto, st=statoNuovo();
   statoPrendi(st);                                          // la forma; i valori sono quelli del record
   Object.assign(st.boat,copia(f.boat)); st.boat.wake=[];

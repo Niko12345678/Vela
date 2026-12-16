@@ -1,0 +1,56 @@
+# Sporadi Settentrionali — Skiathos, Skopelos, Alonissos e le isole del
+# parco marino. Stesso schema di ionian.yaml: riquadro, porti, nomi.
+# Si rigenera con `npm run charts`, che fa tutte le carte.
+
+name: Sporadi
+out: src/data/sporadi.json
+
+# riquadro geografico: lon_min, lat_min, lon_max, lat_max
+# A ovest la punta del Pelio e il nord dell'Eubea, a est Gioura.
+bbox: [23.22, 38.98, 24.20, 39.44]
+
+scale: 6                # la stessa del Ionio: il cronometro conta allo stesso modo
+
+min_area_km2: 0.25
+min_clearance: 170
+min_port_gap: 700
+
+# Nomi delle terre, riconosciute dal loro centro
+names:
+  Pelio:        {lat: 39.230, lon: 23.265}
+  Eubea:        {lat: 39.005, lon: 23.295}
+  Skiathos:     {lat: 39.173, lon: 23.459}
+  Skopelos:     {lat: 39.133, lon: 23.691}
+  Alonissos:    {lat: 39.213, lon: 23.911}
+  Kyra Panagia: {lat: 39.330, lon: 24.069}
+  Gioura:       {lat: 39.392, lon: 24.165}
+  Skantzoura:   {lat: 39.080, lon: 24.111}
+
+# Peristera manca nel dato Natural Earth: ricostruita alla posizione reale
+extra_islands:
+  - {name: Peristera, lat: 39.190, lon: 23.972, rlat: 0.028, rlon: 0.010}
+
+# Si parte nel canale fra Skiathos e Skopelos, davanti al porto di Skiathos
+start: {lat: 39.150, lon: 23.530}
+
+# Il giro: Skiathos → nord di Skopelos → Alonissos → Peristera e ritorno
+# lungo la costa sud di Skopelos fino a Koukounaries
+marks:
+  - {name: Loutraki,    lat: 39.165, lon: 23.613}
+  - {name: Patitiri,    lat: 39.143, lon: 23.866}
+  - {name: Steni Vala,  lat: 39.192, lon: 23.920}
+  - {name: Skopelos,    lat: 39.124, lon: 23.728}
+  - {name: Agnontas,    lat: 39.084, lon: 23.693}
+  - {name: Koukounaries, lat: 39.147, lon: 23.405}
+
+ports:
+  - {name: Skiathos,      lat: 39.162, lon: 23.492}
+  - {name: Koukounaries,  lat: 39.147, lon: 23.405}
+  - {name: Skopelos,      lat: 39.124, lon: 23.728}
+  - {name: Loutraki,      lat: 39.165, lon: 23.613}
+  - {name: Panormos,      lat: 39.116, lon: 23.648}
+  - {name: Agnontas,      lat: 39.084, lon: 23.693}
+  - {name: Patitiri,      lat: 39.143, lon: 23.866}
+  - {name: Steni Vala,    lat: 39.192, lon: 23.920}
+  - {name: Kyra Panagia,  lat: 39.310, lon: 24.060}
+  - {name: Platania,      lat: 39.142, lon: 23.271}

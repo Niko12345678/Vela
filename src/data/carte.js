@@ -9,5 +9,6 @@
    Va importato PRIMA di game.js: gli import statici vengono valutati in
    ordine, quindi questo corpo gira per intero prima di quello del gioco. */
 import ionio from "./ionian.json" with { type: "json" };
+import sporadi from "./sporadi.json" with { type: "json" };
 
-globalThis.VELA_CARTE = { ionio };
+globalThis.VELA_CARTE = { ionio, sporadi };
