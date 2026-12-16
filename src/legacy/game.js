@@ -389,7 +389,11 @@ function newWorld(seedStr){
 function newGust(anywhere){
   return SIM.nuovaRaffica(rngRaffiche,boat.x,boat.y,windDirBase,assist,anywhere);
 }
-function say(t){game.msg=t;game.msgT=3.2;}
+/* `muto` lo accende il fantasma mentre fa il suo passo: la sua barca
+   gira la stessa fisica, che avvisa di boe e scogli, ma quegli avvisi
+   sono suoi e non devono comparire sullo schermo di chi governa. */
+let muto=false;
+function say(t){ if(muto) return; game.msg=t;game.msgT=3.2;}
 
 /* campo di vento locale: base oscillante + raffiche */
 let shadeDir={x:0,y:1};     // direzione in cui soffia, aggiornata una volta per fotogramma
@@ -1571,6 +1575,7 @@ function drawGhost(){
   ctx.beginPath();ctx.moveTo(tr[0][0],tr[0][1]);
   for(let i=1;i<tr.length;i++)ctx.lineTo(tr[i][0],tr[i][1]);
   ctx.stroke();ctx.setLineDash([]);
+  if(fantasma){ fantasmaDisegna(); return; }    // quello che naviga davvero: vele, sbandamento, scia
   if(!voy.moving)return;
   let a=tr[0],b=tr[tr.length-1];
   for(let i=1;i<tr.length;i++){ if(tr[i][2]>=voy.t){a=tr[i-1];b=tr[i];break;} }
@@ -3339,7 +3344,9 @@ function decimate(tr,n){
   return out;
 }
 function startVoyage(from){
-  voy={from,t:0,dist:0,track:[],moving:false,ghost:null,delta:null};
+  voy={from,t:0,dist:0,track:[],moving:false,ghost:null,delta:null,
+       parte:true, trav:null};       // parte: la traversata deve ancora prendere l'abbrivio (vedi «il fantasma»)
+  fantasma=null;
   let key=null;
   if(challenge&&challenge.startsWith(from+" → ")) key=challenge;
   else{
@@ -3386,7 +3393,14 @@ function arrive(to){
   const p={from:voy.from,to,t:voy.t,dist:voy.dist,when:Date.now()};
   const b=LOG.best[key];
   if(voy.t>30&&voy.dist>450){
-    if(!b||voy.t<b.t){LOG.best[key]={t:voy.t,dist:voy.dist,when:p.when,track:decimate(voy.track,160)};p.rec=1;}
+    if(!b||voy.t<b.t){
+      LOG.best[key]={t:voy.t,dist:voy.dist,when:p.when,track:decimate(voy.track,160)};
+      // il registro della traversata, se è stato scritto tutto: è lui che
+      // fa del record un fantasma che naviga, invece di una linea da seguire
+      const reg=registroTraversata();
+      if(reg&&JSON.stringify(reg).length<=TRAV_MAX) LOG.best[key].reg=reg;
+      p.rec=1;
+    }
     LOG.passages.unshift(p);
     if(LOG.passages.length>80) LOG.passages.length=80;
     saveLog();
@@ -3743,14 +3757,14 @@ const b64dec=s=>{
   for(let i=0;i<bin.length;i++)by[i]=bin.charCodeAt(i);
   return new TextDecoder().decode(by);
 };
-/* `leggero` butta via le tracce dei fantasmi, che da sole sono il grosso del
+/* `leggero` butta via le tracce dei fantasmi e i loro registri, che da soli sono il grosso del
    giornale: nel codice da incollare a mano contano più i record che la
    linea sulla carta, e un codice di quarantamila caratteri non lo incolla
    nessuno. Nel file, che nessuno legge a occhio, ci sta tutto. */
 function statoSalvabile(leggero){
   const log=leggero
     ? {passages:LOG.passages,polar:LOG.polar,
-       best:Object.fromEntries(Object.entries(LOG.best).map(([k,b])=>{const{track,...r}=b;return [k,r];}))}
+       best:Object.fromEntries(Object.entries(LOG.best).map(([k,b])=>{const{track,reg,...r}=b;return [k,r];}))}
     : LOG;
   const {offerte,offertePorto,offerteSeme,...car}=CARRIERA;
   return {v:SALVA_V,gioco:"vela",quando:Date.now(),barca:barcaId,log,carriera:car};
@@ -3920,6 +3934,9 @@ function riprendiSessione(s){
       .filter(q=>Array.isArray(q)&&q.length>=3&&q.every(v=>Number.isFinite(Number(v))))
       .map(q=>[Number(q[0]),Number(q[1]),Number(q[2])]);
     voy.moving=voy.t>0;
+    // una traversata ripresa a metà non ha la sua partenza in questo
+    // registro: niente fantasma che rigioca, si torna alla linea
+    voy.parte=!voy.moving;
   }else if(world.ports&&world.ports.length) startVoyage(nearestPort(boat.x,boat.y));
 
   const r=s.rotta||{};
@@ -4333,7 +4350,7 @@ function fotografia(){
   return {barca:barcaId, boat:b,
           game:{t:game.t,started:game.started,clock:game.clock,next:game.next,done:game.done},
           gusts:copia(gusts), rngR:rngRaffiche.stato(), rngT:rngTratti.stato(),
-          meteoFasi:meteoFasi.slice(), k:SIM.mascheraTasti(keys), c:controlli()};
+          meteoFasi:meteoFasi.slice(), ora0:oraPartenza, k:SIM.mascheraTasti(keys), c:controlli()};
 }
 function registroInizia(){
   if(rigioco) return;                             // il rigioco ha la sua partenza
@@ -4382,6 +4399,7 @@ function rigioca(reg){
   gusts=copia(f.gusts);
   rngRaffiche=SIM.mulberry32(f.rngR); rngTratti=SIM.mulberry32(f.rngT);
   meteoFasi=f.meteoFasi.slice();
+  if(Number.isFinite(f.ora0)) oraPartenza=f.ora0;
   applicaControlli(f.c);
   cam.x=boat.x; cam.y=boat.y;
   registro=null;
@@ -4404,6 +4422,157 @@ function rigiocoPasso(){
 function rigiocoFine(){
   rigioco=null; tasti=keys;
   registroInizia();
+}
+
+/* ══════════════════ il fantasma ══════════════════
+   Il fantasma di un record era una linea: la traccia della traversata,
+   centosessanta punti, e un triangolo che ci scivolava sopra interpolando
+   le posizioni. Ora, se il record si porta dietro il suo registro dei
+   comandi, il fantasma è una **seconda barca** che rifà quella traversata
+   passo per passo accanto alla tua: la stessa fisica, con la sua barca, il
+   suo vento, le sue raffiche, le sue scotte. Si vede virare dove aveva
+   virato, sbandare nella raffica che aveva preso, fileggiare quando
+   fileggiava.
+
+   **Come si registra.** Quando la traversata prende l'abbrivio
+   (`traversataPasso`, all'inizio del passo dopo quello in cui `voyUpdate`
+   ha visto la barca muoversi) si scatta una fotografia e si segna a che
+   punto è il registro dei comandi; all'arrivo, se è un record, il pezzo di
+   registro da lì in poi diventa `LOG.best[…].reg` (`registroTraversata`).
+   Una traversata ripresa da una sessione salvata, o più lunga di
+   `TRAV_MAX`, resta senza registro: il fantasma torna la linea di prima.
+
+   **Come gira.** Il fantasma parte nello stesso istante della tua
+   traversata — si confrontano tempi di navigazione, non di attesa in
+   porto — e fa un passo per ogni passo tuo (`fantasmaPasso`). Il passo è
+   lo stesso `simPasso` della barca vera: invece di riscrivere la fisica
+   per due barche, si scambia lo stato che quel passo legge
+   (`statoPrendi`/`statoMetti`), si fa il passo, e si rimette a posto.
+   Lo stato scambiato è quello che la fotografia del registro tiene, più
+   la corrente: la carta del Ionio è la stessa con qualunque parola, ma la
+   corrente e la giornata di vento vengono dal seme, e il fantasma porta i
+   suoi. Su una carta casuale serve invece la stessa parola: con un'altra
+   sono altre isole.
+
+   **La regola che lo tiene onesto:** la barca vera con il fantasma accanto
+   naviga esattamente come senza, bit per bit, e il fantasma rifà il record
+   fino all'ultima cifra. Lo verifica test/fantasma.test.js. Qualcosa di
+   nuovo che `simPasso` legge va aggiunto a `statoPrendi` e `statoMetti`,
+   o il fantasma prende il vento della barca vera — e viceversa.       */
+const TRAV_MAX=150000;           // caratteri di registro per un record: oltre, resta la sola linea
+let fantasma=null;               // {reg, i, p, st, finito} mentre rigioca accanto a te
+
+/* Il registro della traversata in corso, da quando ha preso l'abbrivio:
+   la sua fotografia, i suoi eventi contati dal suo primo passo, e quanti
+   passi copre fin qui — compreso quello in corso, se lo si chiede da
+   dentro un passo, come fa l'arrivo. */
+function registroTraversata(){
+  const t=voy&&voy.trav;
+  if(!t||t.reg!==registro||registro.troncato) return null;
+  const adesso=passiFatti-registro.p0+(dentroPasso?1:0);
+  return {v:REGISTRO_V, gioco:"vela", modo:registro.modo, seme:registro.seme,
+          foto:copia(t.foto),
+          eventi:registro.eventi.slice(t.ev).map(e=>{const r=copia(e); r.p-=t.p; return r;}),
+          n:adesso-t.p};
+}
+function traversataPasso(){
+  if(!voy||!voy.parte||!voy.moving) return;
+  voy.parte=false;
+  // gli eventi di questo passo sono già scritti (registroPasso viene prima)
+  // e già dentro la fotografia: il registro della traversata parte dopo
+  if(registro&&!registro.troncato&&!rigioco)
+    voy.trav={reg:registro, ev:registro.eventi.length, p:passiFatti-registro.p0, foto:fotografia()};
+  fantasmaParte();
+}
+
+/* ── lo stato di una barca ──
+   Tutto quello che `simPasso` legge o scrive e che non è la carta. Si
+   copiano i riferimenti, non i contenuti: le raffiche, il generatore e la
+   scia di ciascuna barca restano oggetti suoi, e lo scambio costa una
+   sessantina di assegnazioni. */
+const GIOCO_SIM=["t","started","clock","next","done","pilot","pilotTgt","auto"];
+const statoNuovo=()=>({boat:{},game:{}});
+function statoPrendi(s){
+  Object.assign(s.boat,boat);
+  for(const k of GIOCO_SIM) s.game[k]=game[k];
+  s.barca=barcaId; s.K=K;
+  s.windBase=windBase; s.windDirBase=windDirBase; s.assist=assist;
+  s.meteoDin=meteoDin; s.meteoFasi=meteoFasi; s.oraPartenza=oraPartenza;
+  s.gusts=gusts; s.rngR=rngRaffiche; s.shadeDir=shadeDir;
+  s.manovra=manovra; s.tasti=tasti; s.joyOn=joy.on; s.joyX=joy.timone.x;
+  s.corrente=world.corrente;
+}
+function statoMetti(s){
+  Object.assign(boat,s.boat);
+  for(const k of GIOCO_SIM) game[k]=s.game[k];
+  barcaId=s.barca; K=s.K;
+  windBase=s.windBase; windDirBase=s.windDirBase; assist=s.assist;
+  meteoDin=s.meteoDin; meteoFasi=s.meteoFasi; oraPartenza=s.oraPartenza;
+  gusts=s.gusts; rngRaffiche=s.rngR; shadeDir=s.shadeDir;
+  manovra=s.manovra; tasti=s.tasti; joy.on=s.joyOn; joy.timone.x=s.joyX;
+  world.corrente=s.corrente;
+  ventoT=NaN;                    // il vento di fondo tenuto da parte è dell'altra barca
+}
+const reale=statoNuovo();
+function fantasmaDentro(fn){
+  statoPrendi(reale); statoMetti(fantasma.st); muto=true;
+  try{ fn(); }
+  finally{ muto=false; statoPrendi(fantasma.st); statoMetti(reale); }
+}
+
+/* Un registro di traversata che si può rigiocare qui. Arriva dal giornale,
+   che può venire da un file scritto da chiunque: si guarda la forma prima
+   di fidarsi. */
+function registroTravSano(r){
+  if(!r||r.v!==REGISTRO_V||!Array.isArray(r.eventi)||!Number.isFinite(r.n)||r.n<1) return false;
+  const f=r.foto;
+  return !!(f&&f.boat&&f.game&&f.c&&Array.isArray(f.gusts)&&Number.isFinite(f.rngR)&&
+            Array.isArray(f.meteoFasi)&&FLOTTA.barche[f.barca]);
+}
+function fantasmaParte(){
+  fantasma=null;
+  const reg=voy&&voy.ghost&&voy.ghost.reg;
+  if(!registroTravSano(reg)||reg.modo!==mapMode) return;
+  if(mapMode!=="ionio"&&reg.seme!==semeMondo) return;       // un'altra parola è un'altra carta
+  const f=reg.foto, st=statoNuovo();
+  statoPrendi(st);                                          // la forma; i valori sono quelli del record
+  Object.assign(st.boat,copia(f.boat)); st.boat.wake=[];
+  Object.assign(st.game,f.game);
+  st.gusts=copia(f.gusts); st.rngR=SIM.mulberry32(f.rngR);
+  st.meteoFasi=f.meteoFasi.slice();
+  if(Number.isFinite(f.ora0)) st.oraPartenza=f.ora0;
+  st.tasti=SIM.tastiDaMaschera(f.k); st.manovra=null;
+  st.corrente=reg.seme===semeMondo?world.corrente:buildCorrente(world.islands,world.size,reg.seme);
+  fantasma={reg, i:0, p:0, st, finito:false};
+  try{ fantasmaDentro(()=>applicaControlli(f.c)); }
+  catch(e){ fantasma=null; }
+}
+function fantasmaPasso(dt){
+  const f=fantasma;
+  if(!f||f.finito) return;
+  try{
+    fantasmaDentro(()=>{
+      while(f.i<f.reg.eventi.length&&f.reg.eventi[f.i].p===f.p){
+        const e=f.reg.eventi[f.i++];
+        if(e.c) applicaControlli(e.c);
+        if("k" in e) tasti=SIM.tastiDaMaschera(e.k);
+      }
+      simPasso(dt);
+    });
+  }catch(e){ fantasma=null; return; }
+  if(!Number.isFinite(f.st.boat.x)||!Number.isFinite(f.st.boat.y)){ fantasma=null; return; }
+  if(++f.p>=f.reg.n) f.finito=true;          // arrivato: resta ormeggiato dove il record ha finito
+}
+/* Si disegna con lo stesso drawBoat della barca vera, velato: scafo,
+   sbandamento, vele col colore della loro regolazione, scia. */
+const vistaReale={};
+function fantasmaDisegna(){
+  const st=fantasma.st, Kr=K;
+  Object.assign(vistaReale,boat);
+  Object.assign(boat,st.boat); K=st.K;
+  ctx.save(); ctx.globalAlpha=0.4;
+  try{ drawWake(); drawBoat(); }
+  finally{ ctx.restore(); Object.assign(boat,vistaReale); K=Kr; }
 }
 
 /* ══════════════════ loop ══════════════════ */
@@ -4449,8 +4618,12 @@ if(innerWidth<640||innerHeight<560) toggleMenu();
    fotogramma solo quello che si guarda — tratteggi, tutorial, avvisi. */
 // PASSO_LOGICO, passoAcc e passiFatti sono dichiarati prima del registro dei
 // comandi: il primo newWorld dell'avvio apre già un registro, e li legge
-function passoLogico(dt){
-  registroPasso();           // per primo: quello che il timoniere ha cambiato fra un passo e l'altro
+/* Il passo di una barca: comandi, manovra, autotimoniere, vento, fisica.
+   È quello che gira due volte quando c'è il fantasma, una per barca; tutto
+   quello che legge sta nello stato che `statoPrendi`/`statoMetti`
+   scambiano. Quello che è solo della barca vera — la traversata, la rotta
+   pianificata, il registro — sta fuori, in passoLogico. */
+function simPasso(dt){
   game.t+=dt;
   input(dt);
   manovraUpdate(dt);         // prima dell'autotimoniere: se governa lei, l'altro non c'è
@@ -4458,10 +4631,19 @@ function passoLogico(dt){
   ventoPasso(dt);
   trimWindows();
   physics(dt);
+}
+let dentroPasso=false;
+function passoLogico(dt){
+  dentroPasso=true;
+  registroPasso();           // per primo: quello che il timoniere ha cambiato fra un passo e l'altro
+  traversataPasso();         // la traversata prende l'abbrivio: parte il suo registro, e il fantasma
+  simPasso(dt);
   voyUpdate(dt);
   pianoUpdate();
+  fantasmaPasso(dt);
   passiFatti++;
   registroFinePasso();
+  dentroPasso=false;
 }
 let last=performance.now();
 function frame(now){

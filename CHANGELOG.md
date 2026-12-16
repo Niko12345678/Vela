@@ -10,32 +10,27 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Aggiunto
-- **Il registro dei comandi: la stessa partita, rifatta.** Col seme, il
-  passo fisso e le raffiche legate alla barca, una partenza più quello che
-  ha fatto il timoniere basta a rifare la navigazione cifra per cifra.
-  Ora quel "quello che ha fatto" viene scritto: è la base per un fantasma
-  che sia una rigiocata vera, e per rivedere una traversata.
-  Non si registrano i gesti — tastiera, rotella, dita, menù, consiglio di
-  rotta sono troppe strade, e dimenticarne una vorrebbe dire un rigioco che
-  diverge in silenzio — ma i **controlli** che i gesti cambiano: barra,
-  cavallino, scotte, terzaroli, vele, pilota, rotta impostata, regolazione
-  automatica, vento, mare facile, meteo, barca, la manovra in corso, il pad
-  del timone. All'inizio di ogni passo si guarda cosa è cambiato dalla fine
-  di quello prima: lì in mezzo la simulazione non gira, quindi l'ha fatto
-  il timoniere, da qualunque strada. Si scrive il valore esatto. In più i
-  tasti **tenuti**, che il passo legge mentre gira.
-  Un registro comincia a ogni partenza con una fotografia di tutto quello
-  che la simulazione legge — per questo `mulberry32` sa ora dire a che
-  punto è, senza cambiare un numero della sequenza. Pesa poco: quasi quattro
-  minuti simulati di comandi fitti stanno in 4 kB. Il costo non si misura
-  (0,447 ms per fotogramma a 16× nella harness contro 0,438).
-  `registroCorrente()` e `rigioca(reg)` per ora non hanno un pulsante:
-  dove tenerli e come guardarli viene dopo, insieme al fantasma.
-- **`test/registro.test.js`, sei collaudi.** Il più grosso registra una
-  partita che passa da tutte le strade di comando di oggi, cominciata a
-  metà, e la rigioca a 16× invece che a 4× con la tastiera vera che prova a
-  governare: identica fino all'ultima cifra, raffiche comprese. Provato a
-  rompere — una scotta tolta dai controlli, o la tastiera lasciata passare
-  durante il rigioco — e diventa rosso.
+- **Il fantasma naviga davvero.** Era una linea — la traccia del record,
+  centosessanta punti — con un triangolo che ci scivolava sopra. Ora il
+  record si porta dietro il registro dei comandi della traversata, e
+  sfidandolo una seconda barca la rifà passo per passo accanto alla tua:
+  stessa fisica, con la sua barca, il suo vento, le sue raffiche e le sue
+  scotte, disegnata velata con vele, sbandamento e scia. Si vede dove ha
+  virato, dove ha preso la raffica, quando fileggiava: è il motivo per
+  cui si sfida un record. Parte quando la tua barca prende l'abbrivio,
+  così si confrontano i tempi di navigazione e non l'attesa in porto.
+  Invece di riscrivere la fisica per due barche, prima del passo del
+  fantasma si scambia lo stato che il passo legge e dopo lo si rimette:
+  è un ponte finché il passo non prenderà la barca come argomento.
+  Due collaudi in `test/fantasma.test.js` lo tengono onesto: il fantasma
+  rifà il record fino all'ultima cifra accanto a un gozzo, con un altro
+  vento e un'altra parola, e la barca vera naviga identica con e senza
+  fantasma. Rompendo lo scambio delle raffiche o della corrente diventano
+  rossi. Il registro di un record pesa pochi kB (4,4 kB per quasi sette
+  minuti simulati); oltre 150 kB non si tiene e resta la linea, come per i
+  record vecchi, quelli di una traversata ripresa e quelli arrivati da un
+  codice leggero, che i registri li butta via come le tracce.
+  La fotografia del registro tiene ora anche l'ora di partenza, che la
+  giornata di vento legge.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

@@ -7,9 +7,10 @@ stato (`boat`, `game`, vento) → fisica (`trimWindows`, `physics`,
 input → comandi a dito → disegno → strumenti → interfaccia → rotta
 pianificata → pianificazione dei bordi → consiglio di rotta → carta
 nautica → giornale di bordo → carriera → salvataggio portatile → ripresa
-della sessione → interfaccia della carriera → tutorial → ciclo.
+della sessione → interfaccia della carriera → tutorial → registro dei
+comandi → fantasma → ciclo.
 
-Sette cose da sapere prima di toccarlo:
+Otto cose da sapere prima di toccarlo:
 
 - **Il tempo avanza a passi fissi.** `frame(now)`, in fondo al file,
   ritaglia il `dt` vero in `[0, 0.05]` (il commento sul negativo è la
@@ -33,6 +34,15 @@ Sette cose da sapere prima di toccarlo:
   tenere premuto va in coda a `TASTI_REGISTRATI` (`src/sim/registro.js`)
   e letto da `tasti`, non da `keys`. Altrimenti il rigioco diverge, e
   `test/registro.test.js` lo deve vedere: aggiungigli la strada nuova.
+- **Il fantasma è una seconda barca** che rigioca il registro di un
+  record accanto a quella vera, con lo stesso `simPasso`: prima del suo
+  passo `statoPrendi`/`statoMetti` scambiano tutto quello che il passo
+  legge (barca, cronometro, vento, raffiche col loro generatore, meteo,
+  corrente, manovra, tasti), e dopo lo rimettono. Una variabile nuova che
+  `simPasso` legge va in quelle due funzioni, o il vento di una barca
+  entra nelle vele dell'altra; `test/fantasma.test.js` pretende che la
+  barca vera navighi identica con e senza fantasma, e che il fantasma
+  rifaccia il record fino all'ultima cifra.
 - **Il ciclo si ferma da solo** quando c'è un pannello aperto (aiuto,
   carta, giornale, conferma) o `game.paused`.
 - **`windAt(x,y)`** è chiamata centinaia di migliaia di volte per
