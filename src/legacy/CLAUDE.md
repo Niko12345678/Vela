@@ -45,7 +45,7 @@ Nove cose da sapere prima di toccarlo:
   rifaccia il record fino all'ultima cifra.
 - **La barra non resta più dove la lasci**, di serie: con la «barra che
   tiene la rotta» (`barraAiuto`, `barraAiutoPasso` dentro `simPasso`),
-  mollata da un terzo di secondo torna al cavallino e sposta il cavallino
+  mollata da un terzo di secondo torna al fermabarra (`rudderTrim`, nel codice ancora «cavallino») e lo sposta
   fin dove la prua smette di girare. Un collaudo che governa a passi col
   pilota spento e vuole la barra ferma dove l'ha messa deve dire
   `barraAiuto = false`. La golden test non se ne accorge: chiama

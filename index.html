@@ -217,8 +217,7 @@
   <label>Partenza <select id="port"></select></label>
   <label>Arrivo <select id="dest"></select></label>
   <label>Seme <input id="seed" type="text" placeholder="a caso"></label>
-  <label><input id="easy" type="checkbox" checked> Mare facile</label>
-  <label><input id="barraaiuto" type="checkbox" checked> Barra che tiene la rotta</label>
+  <label>Aiuti <select id="aiuti"><option value="pieni" selected>Pieni</option><option value="pochi">Pochi</option><option value="nessuno">Nessuno</option></select></label>
   <label><input id="meteo" type="checkbox"> Mare vivo (vento che gira con le ore)</label>
   <label>Passo rotelle <select id="wstep"><option value="1">1×</option><option value="0.5">1/2</option><option value="0.2" selected>1/5</option><option value="0.1">1/10</option></select></label>
   <label><input id="winv" type="checkbox"> Rotelle invertite</label>
@@ -247,9 +246,9 @@
     <button data-k="u" title="Rotta consigliata fino al porto d'arrivo, col vento che c'è (U)">Rotta</button>
     <button data-k="z" title="Governo: rotta, vento, spento (Z)">Pilota</button>
     <button data-k="t" title="Regolazione automatica delle vele (T)">Auto</button>
-    <button data-k=" " title="Barra al cavallino, autotimoniere disinserito (Spazio)">Barra</button>
+    <button data-k=" " title="Barra al fermabarra, autotimoniere disinserito (Spazio)">Barra</button>
     <button data-k="o" title="Manovra assistita: vira o stramba da sola (O)">Vira</button>
-    <button data-k="b" title="Fiocco a collo, per uscire dalla panne (B)">Collo</button>
+    <button data-k="b" title="Fiocco a collo, per uscire dai ferri (B)">Collo</button>
     <button data-k="x" title="Prendi una mano di terzaroli (X)">Terz.</button>
     <button data-k="f" title="Avvolgi o issa il fiocco (F)">Fiocco</button>
     <button data-k="g" title="Issa o ammaina lo spinnaker (G)">Spi</button>
@@ -365,13 +364,12 @@
     <div class="sub">Simulatore di navigazione a vela · quattro barche, dal gozzo al cutter</div>
     <h2>Comandi</h2>
     <table>
-      <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td>Barra del timone — resta dove la lasci</td></tr>
-      <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td><strong>Cavallino</strong>: sposta il neutro della barra, cinque volte più fine delle frecce</td></tr>
-      <tr><td><kbd>K</kbd></td><td>Prendi il cavallino dove la barra è adesso</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td>Barra del timone · mollata torna al <strong>fermabarra</strong>, o resta dove la lasci con <em>Aiuti: nessuno</em></td></tr>
+      <tr><td><kbd>K</kbd></td><td>Fissa il <strong>fermabarra</strong> dove la barra è adesso</td></tr>
       <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>S</kbd></td><td>Cazza / lasca la <strong>randa</strong></td></tr>
       <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Cazza / lasca il <strong>fiocco</strong></td></tr>
       <tr><td><kbd>O</kbd></td><td><strong>Manovra assistita</strong>: vira o stramba da sola, barra e scotte. Rifiuta se l'abbrivio non basta a passare il vento</td></tr>
-      <tr><td><kbd>B</kbd></td><td>Fiocco <strong>a collo</strong> — per uscire dalla panne</td></tr>
+      <tr><td><kbd>B</kbd></td><td>Fiocco <strong>a collo</strong> — per uscire dai ferri</td></tr>
       <tr><td><kbd>F</kbd></td><td>Avvolgi / issa il fiocco</td></tr>
       <tr><td><kbd>G</kbd></td><td>Issa / ammaina lo <strong>spinnaker</strong></td></tr>
       <tr><td><kbd>X</kbd></td><td>Prendi una <strong>mano di terzaroli</strong> (riduci la randa)</td></tr>
@@ -379,12 +377,11 @@
       <tr><td>Rotella verticale</td><td>Randa · in su cazza, in giù lasca</td></tr>
       <tr><td>Rotella orizzontale</td><td>Fiocco (o spinnaker) · a sinistra cazza</td></tr>
       <tr><td><kbd>Alt</kbd> + rotella<br>o tasto destro premuto</td><td><strong>Barra del timone</strong> · in su a dritta, in giù a sinistra, come la ruota (con l'autotimoniere su ROTTA sposta la rotta impostata)</td></tr>
-      <tr><td>Doppio click tasto destro</td><td>Barra al cavallino, autotimoniere disinserito — come <kbd>Spazio</kbd>, senza lasciare il mouse</td></tr>
-      <tr><td><kbd>Alt</kbd> + <kbd>Maiusc</kbd> + rotella</td><td><strong>Cavallino</strong> · cinque volte più fine della barra</td></tr>
+      <tr><td>Doppio click tasto destro</td><td>Barra al fermabarra, autotimoniere disinserito — come <kbd>Spazio</kbd>, senza lasciare il mouse</td></tr>
       <tr><td><em>Passo rotelle</em> (menù)</td><td>Quanto vale uno scatto: da 1× a 1/10 per la regolazione fine</td></tr>
       <tr><td><kbd>Ctrl</kbd> + rotella</td><td>Zoom della carta</td></tr>
       <tr><td><kbd>Z</kbd></td><td>Governo: rotta → vento → spento</td></tr>
-      <tr><td><kbd>Spazio</kbd></td><td>Barra al cavallino, autotimoniere disinserito · <kbd>Maiusc</kbd>+<kbd>Spazio</kbd> azzera anche il cavallino</td></tr>
+      <tr><td><kbd>Spazio</kbd></td><td>Barra al fermabarra, autotimoniere disinserito · <kbd>Maiusc</kbd>+<kbd>Spazio</kbd> azzera anche il fermabarra</td></tr>
       <tr><td><kbd>T</kbd></td><td>Regolazione automatica delle vele (assistenza)</td></tr>
       <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td><strong>Ritmo</strong> di gioco, un gradino per volta: da 1× a 16×</td></tr>
       <tr><td><kbd>0</kbd></td><td>Ritmo 1×, <strong>tempo reale</strong> (sulla carta aperta inquadra tutto)</td></tr>
@@ -447,13 +444,13 @@
        <span style="color:#6ea8d6">Azzurra</span> = a collo, l'hai messa lì tu.</p>
     <p>Su ogni vela ci sono due <strong>filetti segnavento</strong>, verde sottovento e rosso sopravvento. Dritti all'indietro tutti e due significa flusso pulito. Se il rosso si solleva stai fileggiando; se il verde vortica sei in stallo. È lo stesso segnale che si guarda in barca.</p>
     <h2>Se ti pianti nel vento</h2>
-    <p>Succede a tutti: la barca sale verso il vento, le vele sbattono, perdi velocità e il timone non morde più. Sei <strong>in panne</strong>, e da fermo il timone non serve a niente.</p>
+    <p>Succede a tutti: la barca sale verso il vento, le vele sbattono, perdi velocità e il timone non morde più. Sei <strong>nei ferri</strong>, e da fermo il timone non serve a niente.</p>
     <p>La manovra vera è una: <strong>fiocco a collo</strong> con <kbd>B</kbd>. Il fiocco viene tenuto dal lato sbagliato, il vento lo spinge e fa cadere la prua sottovento. Dopo una decina di secondi riprendi velocità e il fiocco si libera da solo. Aiuta anche lascare la randa mentre lo fai.</p>
     <h2>Tenere la rotta senza combattere col timone</h2>
-    <p>Per <em>non</em> cambiare rotta la barra quasi mai sta al centro. Di bolina con 14 nodi ne serve un quarto tenuta ferma, con 24 nodi quasi metà: è la randa che tira a poppavia e fa orzare. Cercare quel punto con le sole frecce è un supplizio, perché vanno troppo veloci per centrarlo e dopo ogni correzione l'hai perso.</p>
-    <p>Il <strong>cavallino</strong> è il neutro della barra. <kbd>,</kbd> e <kbd>.</kbd> lo spostano cinque volte più fine delle frecce, e la barra ci va insieme: trovi il punto in cui la prua sta ferma e lo lasci lì. Da quel momento <kbd>Spazio</kbd> non riporta la barra al centro ma <em>al cavallino</em>, quindi correggere una raffica con le frecce non ti fa più perdere la regolazione. Se hai già trovato il punto a mano, <kbd>K</kbd> lo memorizza dov'è. Finché è inserito, il pannello mostra la riga <span style="color:var(--accent)">CAVALLINO</span> con il valore, e c'è un segno arancione sotto la scala del timone.</p>
-    <p>Attenzione a cosa risolve e cosa no: il cavallino toglie lo <em>scarto fisso</em>, ed è di bolina che fa la differenza — la prua resta lì. Alle andature larghe la barca tende comunque a divagare, perché più orza più le serve barra, e nessun neutro fisso può inseguire quello. Lì la risposta è l'<strong>autotimoniere</strong>: <kbd>Z</kbd> fino a <strong>ROTTA</strong> mantiene la direzione bussola da solo, e con le frecce sposti la rotta impostata invece della barra.</p>
-    <p>Anche la barra si governa con la <strong>rotella</strong>, tenendo premuto <kbd>Alt</kbd> oppure il <strong>tasto destro</strong> del mouse: in su a dritta, in giù a sinistra, dalla parte in cui giri la ruota. È il modo di posarla su un valore preciso e lasciarla lì, invece di inseguirlo tenendo premuta una freccia. Con <kbd>Alt</kbd>+<kbd>Maiusc</kbd> muovi il cavallino, cinque volte più fine, e con l'autotimoniere su <strong>ROTTA</strong> lo stesso <kbd>Alt</kbd>+rotella sposta la rotta impostata di pochi gradi per volta. Un <strong>doppio click del tasto destro</strong> riporta la barra al cavallino: è <kbd>Spazio</kbd> senza staccare la mano dal mouse.</p>
+    <p>Per <em>non</em> cambiare rotta la barra quasi mai sta al centro. Di bolina con 14 nodi ne serve un quarto tenuta ferma, con 24 nodi quasi metà: è la randa che tira a poppavia e fa orzare. La barca, come si dice, è <strong>orziera</strong>. Cercare quel punto con le sole frecce è un supplizio, perché vanno troppo veloci per centrarlo e dopo ogni correzione l'hai perso.</p>
+    <p>Per questo c'è il <strong>fermabarra</strong>, come quello che in barca tiene la barra con una cima di traverso al pozzetto: è il punto a cui la barra torna. Con gli aiuti pieni o pochi, la <strong>barra che tiene la rotta</strong> lo trova da sola: quando molli le frecce la barra torna al fermabarra, e il fermabarra si sposta finché la prua smette di girare. Le frecce restano la correzione del momento, e <kbd>Spazio</kbd> riporta la barra al fermabarra invece che al centro. Se il punto l'hai trovato a mano, <kbd>K</kbd> lo fissa dov'è; <kbd>Maiusc</kbd>+<kbd>Spazio</kbd> lo azzera. Finché è spostato, il pannello mostra la riga <span style="color:var(--accent)">FERMABARRA</span> con il valore, e c'è un segno arancione sotto la scala del timone.</p>
+    <p>Se vuoi che la barca tenga una rotta senza toccare niente, c'è l'<strong>autotimoniere</strong>: <kbd>Z</kbd> una volta mantiene la direzione bussola (<strong>ROTTA</strong>), due volte l'angolo col vento apparente (<strong>VENTO</strong>), tre volte lo spegne. Con l'autotimoniere inserito le frecce spostano la rotta impostata invece della barra.</p>
+    <p>Anche la barra si governa con la <strong>rotella</strong>, tenendo premuto <kbd>Alt</kbd> oppure il <strong>tasto destro</strong> del mouse: in su a dritta, in giù a sinistra, dalla parte in cui giri la ruota. Con l'autotimoniere su <strong>ROTTA</strong> lo stesso gesto sposta la rotta impostata di pochi gradi per volta. Un <strong>doppio click del tasto destro</strong> riporta la barra al fermabarra: è <kbd>Spazio</kbd> senza staccare la mano dal mouse.</p>
     <p>La soluzione da marinaio, però, è una terza: <strong>bilancia le vele</strong>. Lascare un po' la randa o cazzare il fiocco sposta la spinta a proravia e la barca smette di orzare da sé. Guarda l'indicatore BILANCIAMENTO — portalo al centro e di barra non ne serve quasi più.</p>
     <h2>La flotta</h2>
     <p>Nel menù in alto, <strong>Barca</strong> cambia lo scafo. Non sono la stessa barca con numeri diversi: cambiano superficie velica, dislocamento, deriva, timone, pescaggio e mani di terzaroli disponibili, quindi cambia il modo di governarle. Cambiare barca riporta al via.</p>
@@ -468,13 +465,13 @@
     <p><kbd>G</kbd> issa lo <strong>spinnaker</strong>, tre volte più grande del fiocco e molto meno coperto dalla randa. Si regola con gli stessi tasti <kbd>Q</kbd> <kbd>E</kbd>. Vale dai 110° di vento reale in poi: sotto i 66° apparenti si sgonfia, diventa pallido e sbatte, e devi poggiare o ammainarlo.</p>
     <p>Il guadagno misurato: +15% al lasco, +25% al gran lasco, +26% in poppa. Di bolina invece è un freno, quindi ammainalo prima di risalire il vento.</p>
     <h2>Il governo</h2>
-    <p>Di serie c'è la <strong>barra che tiene la rotta</strong>: mollata da un terzo di secondo torna al cavallino, e il cavallino si sposta da solo fin dove la prua smette di girare. Si spegne dal menù, e allora la barra resta dove la metti. I due passi di <kbd>Z</kbd> sono l'autotimoniere vero e proprio, su rotta bussola o su angolo del vento; il terzo lo spegne.</p>
+    <p>Con gli aiuti pieni o pochi c'è la <strong>barra che tiene la rotta</strong>: mollata da un terzo di secondo torna al fermabarra, e il fermabarra si sposta da solo fin dove la prua smette di girare. Con <em>Aiuti: nessuno</em> la barra resta dove la metti. I primi due passi di <kbd>Z</kbd> sono l'autotimoniere vero e proprio, su rotta bussola o su angolo del vento; il terzo lo spegne.</p>
     <h2>Bilanciamento</h2>
-    <p>Randa e fiocco tirano su due punti diversi. La <strong>randa</strong>, a poppavia dell'albero, fa <strong>orzare</strong> (girare verso il vento). Il <strong>fiocco</strong>, a prua, fa <strong>puggiare</strong>. L'indicatore <em>BILANCIAMENTO</em> ti dice chi sta vincendo: portalo al centro e la barca tiene la rotta praticamente da sola, senza toccare il timone.</p>
+    <p>Randa e fiocco tirano su due punti diversi. La <strong>randa</strong>, a poppavia dell'albero, fa <strong>orzare</strong> (girare verso il vento). Il <strong>fiocco</strong>, a prua, fa <strong>poggiare</strong>. L'indicatore <em>BILANCIAMENTO</em> ti dice chi sta vincendo: portalo al centro e la barca tiene la rotta praticamente da sola, senza toccare il timone.</p>
     <p>Attenzione: la regolazione più veloce non è quella più equilibrata. Al traverso la regolazione da velocità massima fa orzare di 60° in un minuto a barra libera; quella bilanciata perde due decimi di nodo ma tiene la rotta entro 10°.</p>
     <p>Avvolgere il fiocco (<kbd>F</kbd>) toglie potenza ma sbilancia forte verso l'orza: se lo fai, lasca anche la randa.</p>
-    <p><em>Passo rotelle</em>, in alto, decide quanto vale uno scatto di rotella su tutto quello che si regola così — scotte, barra, cavallino, rotta impostata. A <strong>1×</strong> uno scatto muove la scotta di ~6°, che va bene per lascare tutto in poppa e va male per cercare la fascia verde, larga pochi gradi: lì scegli <strong>1/5</strong> o <strong>1/10</strong> e uno scatto vale mezzo grado. Lo zoom della carta non ne è toccato, resta come prima.</p>
-    <p><em>Mare facile</em>, in alto, attenua raffiche e squilibri. Toglilo quando ti senti a tuo agio.</p>
+    <p><em>Passo rotelle</em>, in alto, decide quanto vale uno scatto di rotella su tutto quello che si regola così — scotte, barra, rotta impostata. A <strong>1×</strong> uno scatto muove la scotta di ~6°, che va bene per lascare tutto in poppa e va male per cercare la fascia verde, larga pochi gradi: lì scegli <strong>1/5</strong> o <strong>1/10</strong> e uno scatto vale mezzo grado. Lo zoom della carta non ne è toccato, resta come prima.</p>
+    <p><em>Aiuti</em>, in alto, ha tre livelli. <strong>Pieni</strong>: il mare facile attenua raffiche e squilibri, al via la barca parte con un po' di abbrivio, la barra tiene la rotta e gli strumenti avvisano (l'arco davanti alla prua che dice dove sarà fra tre secondi, la vela in stallo detta a voce). <strong>Pochi</strong>: mare vero e partenza da ferma, ma barra e avvisi restano. <strong>Nessuno</strong>: tutto a mano. Scendi di livello quando ti senti a tuo agio.</p>
     <p><em>Ritmo</em>, da 1× a 16×, accelera lo scorrere del tempo: velocità, virate, raffiche e cronometro cambiano tutti insieme, quindi la barca si comporta esattamente allo stesso modo, solo che una traversata dura meno. Di serie è 2×. Si cambia anche senza aprire il menù: <kbd>+</kbd> e <kbd>−</kbd> salgono e scendono di un gradino, <kbd>0</kbd> riporta al <strong>tempo reale</strong>. Il 16× serve per il canale vuoto da attraversare; l'1× per entrare in porto, dove ogni secondo conta.</p>
     <h2>Mare vivo: il vento che gira con le ore</h2>
     <p>Di serie il vento è quello del cursore, sempre. Spuntando <em>Mare vivo</em> nel menù il vento comincia a <strong>vivere con le ore</strong>: si alza col sole, culmina nel primo pomeriggio, cala la sera e resta leggero di notte, e intanto <strong>ruota</strong> — la brezza col sole nell'arco della giornata, il regime più lentamente, di giorno in giorno.</p>

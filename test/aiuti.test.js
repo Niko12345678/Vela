@@ -1,5 +1,5 @@
 /* Gli aiuti al timoniere: partenza assistita, barra che tiene la rotta,
- * avviso della vela in stallo (src/legacy/game.js, accanto al cavallino).
+ * avviso della vela in stallo (src/legacy/game.js, accanto al fermabarra).
  *
  * Nascono da due note di chi gioca: partire era difficilissimo, e senza
  * autotimoniere la barca non teneva la rotta. Nessuno dei tre tocca la
@@ -100,4 +100,23 @@ test("una vela in stallo lo si dice a voce, una volta, e solo a vele a mano", as
   assert.match(r.detto, /^Randa in stallo — lasca/);
   assert.equal(r.ridetto, "", "una volta sola finché non torna a posto");
   assert.doesNotMatch(r.auto, /stallo|cazzata/);
+});
+
+test("un solo selettore comanda gli aiuti: pieni, pochi, nessuno", async () => {
+  const r = await runInGame(`${BASE}
+    const leggi = () => ({ assist, barraAiuto, avvisiAiuto });
+    impostaAiuti("nessuno"); const nessuno = leggi();
+    // senza aiuti la vela in stallo non si dice a voce
+    game.auto = false; manovra = null; boat.stM = "stallo"; game.msg = "";
+    for (let i = 0; i < 600; i++) avvisoVele(1 / 120);
+    const zitto = !/scotta|lasca/i.test(game.msg);
+    impostaAiuti("pochi"); const pochi = leggi();
+    impostaAiuti("7"); const ignoto = leggi();         // il DOM finto risponde "7" a tutto
+    report({ nessuno, zitto, pochi, ignoto });
+  `);
+  assert.deepEqual(r.nessuno, { assist: 1, barraAiuto: false, avvisiAiuto: false });
+  assert.ok(r.zitto, "con nessun aiuto l'avviso della vela in stallo tace");
+  assert.deepEqual(r.pochi, { assist: 1, barraAiuto: true, avvisiAiuto: true });
+  assert.deepEqual(r.ignoto, { assist: 0.55, barraAiuto: true, avvisiAiuto: true },
+    "un valore che non si conosce vale come aiuti pieni");
 });

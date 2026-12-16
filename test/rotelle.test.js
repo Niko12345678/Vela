@@ -100,20 +100,17 @@ test("Alt+rotella governa la barra, e lo fa anche a vele automatiche", async () 
   assert.ok(r.randaTastoDestro === r.t0, "e nemmeno lui tocca le scotte");
 });
 
-test("Alt+Maiusc+rotella muove il cavallino, più fine della barra", async () => {
+test("Alt+Maiusc+rotella governa la barra come Alt: il fermabarra non si sposta a mano", async () => {
   const r = await runInGame(`
     ${MONDO}
     ${SCATTO}
     pronti(); scatto({deltaY:-100,altKey:true});               const barra=boat.rudderCmd;
     pronti(); scatto({deltaY:-100,altKey:true,shiftKey:true});
-    report({ barra, cav: boat.rudderTrim, cmd: boat.rudderCmd });
+    report({ barra, fermo: boat.rudderTrim, cmd: boat.rudderCmd });
   `);
 
-  assert.ok(r.cav > 0, `il cavallino si sposta (${r.cav.toFixed(4)})`);
-  assert.ok(Math.abs(r.barra / r.cav - 5) < 0.01,
-    `cinque volte più fine della barra: barra ${r.barra.toFixed(4)}, cavallino ${r.cav.toFixed(4)}`);
-  assert.ok(Math.abs(r.cmd - r.cav) < 1e-12,
-    "la barra segue il neutro, come fanno già , e .");
+  assert.equal(r.fermo, 0, "il fermabarra resta dov'era");
+  assert.ok(Math.abs(r.cmd - r.barra) < 1e-12, "con o senza Maiusc lo scatto muove la barra allo stesso modo");
 });
 
 test("con l'autotimoniere su ROTTA la rotella sposta la rotta, non la barra", async () => {
@@ -144,17 +141,15 @@ test("il timone gira al contrario delle scotte, e tutto il governo con lui", asy
     // della scotta.
     pronti(); scatto({deltaY:100});               const randaGiu=boat.trim-45*D2R;
     pronti(); scatto({deltaY:100,altKey:true});   const barraGiu=boat.rudderCmd;
-    pronti(); scatto({deltaY:100,altKey:true,shiftKey:true}); const cavGiu=boat.rudderTrim;
     pronti(); game.pilot=2; game.pilotTgt=0; boat.h=0;
     scatto({deltaY:100,altKey:true});             const rottaGiu=game.pilotTgt;
     // e il tasto destro premuto segue la stessa regola di Alt
     pronti(); scatto({deltaY:100,buttons:2});     const barraDestroGiu=boat.rudderCmd;
-    report({ randaGiu, barraGiu, cavGiu, rottaGiu, barraDestroGiu });
+    report({ randaGiu, barraGiu, rottaGiu, barraDestroGiu });
   `);
 
   assert.ok(r.randaGiu > 0, "la rotella in giù continua a lascare la randa");
   assert.ok(r.barraGiu < -0.05, `la rotella in giù porta la barra a sinistra (${r.barraGiu.toFixed(3)})`);
-  assert.ok(r.cavGiu < 0, `e il cavallino con lei (${r.cavGiu.toFixed(4)})`);
   assert.ok(r.rottaGiu < 0, `e la rotta impostata accosta a sinistra (${(r.rottaGiu * 180 / Math.PI).toFixed(2)}°)`);
   assert.ok(Math.abs(r.barraDestroGiu - r.barraGiu) < 1e-12,
     "col tasto destro premuto il verso è lo stesso di Alt");
@@ -206,7 +201,7 @@ test("doppio click del tasto destro: barra dritta", async () => {
   assert.equal(r.suCarta, 0.7, "sulla carta il timone non si tocca");
 });
 
-test("rotelle invertite: si invertono anche barra e cavallino", async () => {
+test("rotelle invertite: si inverte anche la barra", async () => {
   const r = await runInGame(`
     ${MONDO}
     ${SCATTO}

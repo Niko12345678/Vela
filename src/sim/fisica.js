@@ -173,7 +173,7 @@ export function passo(k, b, ing, dt){
   if(spNow<0.35 && ab<40*D2R && !accelera){
     b.stuck+=dt;
     if(b.stuck>3 && ing.puoAvvisare())
-      ing.avvisa(jibUp?"In panne — premi B: fiocco a collo per far cadere la prua":"In panne — issa il fiocco (F) e mettilo a collo (B)");
+      ing.avvisa(jibUp?"Nei ferri — premi B: fiocco a collo per far cadere la prua":"Nei ferri — issa il fiocco (F) e mettilo a collo (B)");
   } else b.stuck=0;
   b.x+=b.vx*dt; b.y+=b.vy*dt;
 
