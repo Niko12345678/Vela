@@ -32,7 +32,7 @@ const RECORD = `
   premi("q", 6);
   tick(150);
   comando("t");
-  comando("z"); comando("z");                // autotimoniere su rotta
+  comando("z");                             // autotimoniere su rotta
   premi("arrowright", 15);
   tick(300);
   windBase = 13;

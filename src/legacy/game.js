@@ -376,16 +376,13 @@ function physics(dt){
   }
 }
 
-/* Autotimoniere: 1 = mantiene la rotta bussola, 2 = mantiene l'angolo
-   col vento apparente, come un autotimoniere a vento vero.            */
+/* Autotimoniere: 2 = mantiene la rotta bussola, 3 = mantiene l'angolo
+   col vento apparente, come un autotimoniere a vento vero. L'1 era il
+   «richiamo al centro», tolto quando la barra che tiene la rotta ha fatto
+   la stessa cosa meglio; i numeri restano quelli perché li portano i
+   registri e i record già salvati.                                     */
 function autopilot(dt){
   if(!game.pilot)return;
-  if(game.pilot===1){
-    // richiamo elastico: la barra torna piano al centro se non la tieni
-    const L=tasti["arrowleft"]||tasti["a"], R=tasti["arrowright"]||tasti["d"];
-    if(!L&&!R) boat.rudderCmd-=(boat.rudderCmd-boat.rudderTrim)*Math.min(1,1.9*dt);   // torna al cavallino, non al centro
-    return;
-  }
   /* Un pilota che continua a governare con la barca in panne ti impedisce di
      ripartire: la barra tenuta a una banda non fa che tenerti dentro il vento.
      Ma «in panne» non è «lenta». Partendo da fermo di bolina la barca resta
@@ -668,9 +665,8 @@ function trattiAggiorna(dt){
 const keys=Object.create(null);
 function cyclePilot(){
   if(manovra)manovraFine(null);     // il pilota e la manovra non governano insieme
-  game.pilot=(game.pilot+1)%4;
-  if(game.pilot===1) say("Barra con richiamo al centro — torna dritta se la molli");
-  else if(game.pilot===2){game.pilotTgt=boat.h;say("Autotimoniere su ROTTA "+String(Math.round((boat.h*R2D+360)%360)).padStart(3,"0")+"°");}
+  game.pilot=game.pilot===0?2:game.pilot===2?3:0;   // spento → rotta → vento → spento
+  if(game.pilot===2){game.pilotTgt=boat.h;say("Autotimoniere su ROTTA "+String(Math.round((boat.h*R2D+360)%360)).padStart(3,"0")+"°");}
   else if(game.pilot===3){
     const sg=boat.beta>=0?1:-1;
     let t=boat.beta;
@@ -1978,13 +1974,11 @@ function drawHUD(){
   // col cavallino inserito la riga dice quello: un neutro spostato senza
   // segnale fisso è esattamente l'inganno già corretto per le vele automatiche
   const cavOn=!game.pilot&&Math.abs(boat.rudderTrim)>0.005;
-  label(cavOn?"CAVALLINO":(game.pilot===1?"BARRA":"AUTOTIMONIERE"),gx,by+164);
+  label(cavOn?"CAVALLINO":"AUTOTIMONIERE",gx,by+164);
   ctx.textAlign="right";ctx.font="10px ui-monospace,monospace";
   if(cavOn){ctx.fillStyle=C("--accent");
     ctx.fillText(Math.round(Math.abs(boat.rudderTrim)*100)+"% "+(boat.rudderTrim>0?"DRITTA":"SIN")
       +"  ·  MAIUSC+SPAZIO AZZERA",gx+gw,by+164);}
-  else if(game.pilot===1){ctx.fillStyle=C("--chart");
-    ctx.fillText("RICHIAMO AL CENTRO",gx+gw,by+164);}
   else if(game.pilot===2){ctx.fillStyle=C("--good");
     ctx.fillText("ROTTA "+String(Math.round((game.pilotTgt*R2D+360)%360)).padStart(3,"0")+"°",gx+gw,by+164);}
   else if(game.pilot===3){ctx.fillStyle=C("--good");
@@ -4106,7 +4100,7 @@ const TUT=[
  ok:()=>boat.spi&&kn()>5.5},
 
 {ttl:"Autotimoniere",hi:"rudder",
- txt:"<b>Z</b> cambia il modo di governo in quattro passi. <b>Richiamo al centro</b>: la barra torna dritta da sola se la molli, come con un elastico. <b>Rotta</b>: mantiene la direzione bussola. <b>Vento</b>: mantiene l'angolo col vento apparente, come un autotimoniere a vento vero. <b>Barra libera</b>: resta dove la metti. Negli ultimi due le frecce spostano la rotta impostata invece di muovere la barra.",
+ txt:"<b>Z</b> cambia il modo di governo in tre passi. <b>Rotta</b>: mantiene la direzione bussola. <b>Vento</b>: mantiene l'angolo col vento apparente, come un autotimoniere a vento vero. <b>Spento</b>: governi tu, e la barra che tiene la rotta ti aiuta. Nei primi due le frecce spostano la rotta impostata invece di muovere la barra.",
  goal:"Inserisci l'autotimoniere con Z",
  ok:()=>game.pilot!==0},
 
@@ -4240,6 +4234,7 @@ function applicaControlli(c){
   for(const k of ["rudderCmd","rudderTrim","trim","jib","reef","spi","jibFurled","jibBack"])
     if(k in c) boat[k]=c[k];
   for(const k of ["pilot","pilotTgt","auto"]) if(k in c) game[k]=c[k];
+  if(game.pilot===1) game.pilot=0;   // il richiamo al centro di un registro vecchio: oggi è la barra libera
   if("windBase" in c) windBase=c.windBase;
   if("windDirBase" in c) windDirBase=c.windDirBase;
   if("assist" in c) assist=c.assist;

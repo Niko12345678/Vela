@@ -58,7 +58,7 @@ const REGISTRA = `
   tick(200);
   windBase = 9;                                      // il cursore del vento scrive questo
   comando("t");                                      // vele di nuovo automatiche
-  comando("z"); comando("z");                        // autotimoniere su rotta
+  comando("z");                                      // autotimoniere su rotta
   premi("arrowright", 50);                           // che sposta la rotta impostata
   tick(300);
   comando("z"); comando("z");                        // a vento, poi barra libera

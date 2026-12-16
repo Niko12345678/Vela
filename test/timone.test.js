@@ -78,17 +78,17 @@ test("il cavallino si regola più fine delle frecce e si porta dietro la barra",
     setCavallino(0.2);
     const insieme = { trim: boat.rudderTrim, cmd: boat.rudderCmd };
 
-    // col richiamo al centro (pilota 1) la barra torna al cavallino, non a zero
-    boat.rudderTrim = 0.3; boat.rudderCmd = 0.9; game.pilot = 1;
-    for (const t in keys) keys[t] = 0;
-    for (let i=0;i<60*4;i++) autopilot(1/60);
-    const richiamo = boat.rudderCmd;
-    game.pilot = 0;
+    // Z gira su tre passi: rotta, vento, spento. Il richiamo al centro non
+    // c'è più: lo fa la barra che tiene la rotta, e meglio
+    game.pilot = 0; const giro = [];
+    for (let i=0;i<3;i++){ cyclePilot(); giro.push(game.pilot); }
+    // un registro vecchio col richiamo al centro torna alla barra libera
+    applicaControlli({ pilot: 1 }); const vecchio = game.pilot;
 
     // e non si può spingere il neutro oltre la barra tutta
     boat.rudderTrim = 0; boat.rudderCmd = 0; setCavallino(5);
     const limite = boat.rudderTrim;
-    report({ cavallino1s, freccia1s, insieme, richiamo, limite });
+    report({ cavallino1s, freccia1s, insieme, giro, vecchio, limite });
   `);
 
   assert.ok(r.cavallino1s.trim > 0.15 && r.cavallino1s.trim < 0.3,
@@ -100,7 +100,7 @@ test("il cavallino si regola più fine delle frecce e si porta dietro la barra",
     "muovendo il cavallino da barra dritta, la barra ci va insieme");
   assert.ok(Math.abs(r.insieme.cmd - 0.7) < 1e-9,
     `la barra si sposta dello stesso scarto del cavallino: attesi 0,7, ottenuto ${r.insieme.cmd}`);
-  assert.ok(Math.abs(r.richiamo - 0.3) < 0.02,
-    `col richiamo al centro la barra deve tornare al cavallino (0,3), non a zero: ottenuto ${r.richiamo.toFixed(3)}`);
+  assert.deepEqual(r.giro, [2, 3, 0], "Z: rotta, vento, spento");
+  assert.equal(r.vecchio, 0, "il richiamo al centro di un registro vecchio diventa barra libera");
   assert.equal(r.limite, 1, "il cavallino non va oltre la barra tutta");
 });

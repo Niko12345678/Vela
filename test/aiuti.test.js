@@ -69,7 +69,7 @@ test("chi tiene la barra comanda; da fermi e col pilota la barra assistita non f
     const b0 = boat.rudderCmd; keys.arrowleft = 1; passi(60); keys.arrowleft = 0;
     const corsa = b0 - boat.rudderCmd;
     // col pilota su rotta la barra è sua
-    comando("z"); comando("z"); passi(120 * 3);
+    comando("z"); passi(120 * 3);
     const mollataColPilota = boat.mollata;
     comando("z"); comando("z");
     // da ferma: il cavallino non deve scappare a una banda

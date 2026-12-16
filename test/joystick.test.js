@@ -256,7 +256,7 @@ test("la pulsantiera dà gli stessi comandi della tastiera", async () => {
   `);
 
   assert.equal(r.auto, true, "«Vele auto» accende la regolazione automatica");
-  assert.equal(r.pilota, 1, "«Governo» fa un passo dell'autotimoniere");
+  assert.equal(r.pilota, 2, "«Governo» fa un passo dell'autotimoniere");
   assert.equal(r.terzaroli, 1, "«Terzaroli» prende una mano");
   assert.equal(r.fiocco, true, "«Fiocco» lo avvolge");
   assert.equal(r.collo, true, "«A collo» mette il fiocco a collo");
