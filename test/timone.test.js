@@ -57,7 +57,7 @@ test("col cavallino la rotta si tiene a mani ferme, senza il cavallino no", asyn
     "vale anche col vento fresco, dove il problema è peggiore");
 });
 
-test("il cavallino si regola più fine delle frecce e si porta dietro la barra", async () => {
+test("il fermabarra si porta dietro la barra, e a mano lo muove solo K", async () => {
   const r = await runInGame(`
     ${MONDO}
     windBase = 7; windDirBase = 0; gusts = []; streaks = [];
@@ -69,7 +69,7 @@ test("il cavallino si regola più fine delle frecce e si porta dietro la barra",
       keys[tasto] = 0;
     };
     boat.rudderCmd = 0; boat.rudderTrim = 0;
-    premi(".", 1); const cavallino1s = { trim: boat.rudderTrim, cmd: boat.rudderCmd };
+    premi(".", 1); premi(",", 1); const virgole = { trim: boat.rudderTrim, cmd: boat.rudderCmd };
     boat.rudderCmd = 0; boat.rudderTrim = 0;
     premi("arrowright", 1); const freccia1s = { trim: boat.rudderTrim, cmd: boat.rudderCmd };
 
@@ -88,19 +88,16 @@ test("il cavallino si regola più fine delle frecce e si porta dietro la barra",
     // e non si può spingere il neutro oltre la barra tutta
     boat.rudderTrim = 0; boat.rudderCmd = 0; setCavallino(5);
     const limite = boat.rudderTrim;
-    report({ cavallino1s, freccia1s, insieme, giro, vecchio, limite });
+    report({ virgole, freccia1s, insieme, giro, vecchio, limite });
   `);
 
-  assert.ok(r.cavallino1s.trim > 0.15 && r.cavallino1s.trim < 0.3,
-    `un secondo di cavallino deve valere ~0,22 (ottenuto ${r.cavallino1s.trim.toFixed(3)})`);
-  assert.ok(r.freccia1s.cmd > r.cavallino1s.trim * 3,
-    `la freccia deve restare molto più grossolana: ${r.freccia1s.cmd.toFixed(3)} contro ${r.cavallino1s.trim.toFixed(3)}`);
-  assert.equal(r.freccia1s.trim, 0, "le frecce non toccano il cavallino: sono la correzione momentanea");
-  assert.ok(Math.abs(r.cavallino1s.cmd - r.cavallino1s.trim) < 1e-9,
-    "muovendo il cavallino da barra dritta, la barra ci va insieme");
+  assert.deepEqual(r.virgole, { trim: 0, cmd: 0 },
+    "`,` e `.` non spostano più niente: il fermabarra lo sposta la barra che tiene la rotta");
+  assert.ok(r.freccia1s.cmd > 0.9, `un secondo di freccia porta la barra quasi a fondo: ${r.freccia1s.cmd}`);
+  assert.equal(r.freccia1s.trim, 0, "le frecce non toccano il fermabarra: sono la correzione momentanea");
   assert.ok(Math.abs(r.insieme.cmd - 0.7) < 1e-9,
-    `la barra si sposta dello stesso scarto del cavallino: attesi 0,7, ottenuto ${r.insieme.cmd}`);
+    `la barra si sposta dello stesso scarto del fermabarra: attesi 0,7, ottenuto ${r.insieme.cmd}`);
   assert.deepEqual(r.giro, [2, 3, 0], "Z: rotta, vento, spento");
   assert.equal(r.vecchio, 0, "il richiamo al centro di un registro vecchio diventa barra libera");
-  assert.equal(r.limite, 1, "il cavallino non va oltre la barra tutta");
+  assert.equal(r.limite, 1, "il fermabarra non va oltre la barra tutta");
 });

@@ -10,7 +10,9 @@
    src/legacy/game.js, sezione «registro dei comandi».                    */
 
 /* I tasti che il passo logico legge **mentre** sono tenuti giù: barra,
-   scotte, cavallino, e Maiusc che lega le due scotte. Gli altri tasti
+   scotte, e Maiusc che lega le due scotte (`,` e `.` muovevano il
+   fermabarra, che a mano non si sposta più: restano per tenere l'ordine
+   dei bit dei registri già salvati). Gli altri tasti
    agiscono al colpo e lasciano il segno nei controlli, quindi il registro
    li vede lì. L'ordine è il formato: aggiungere in coda, mai in mezzo. */
 export const TASTI_REGISTRATI = Object.freeze([

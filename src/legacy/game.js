@@ -395,7 +395,7 @@ function autopilot(dt){
      l'uomo, non la azzera il pilota. */
   if(boat.stuck>8 && Math.abs(boat.beta)<30*D2R){
     game.pilot=0;
-    say("Autotimoniere disinserito: la barca è in panne, riprendi tu la barra");return;}
+    say("Autotimoniere disinserito: la barca è nei ferri, riprendi tu la barra");return;}
   let err;
   if(game.pilot===2) err=norm(game.pilotTgt-boat.h);
   else err=norm(boat.beta-game.pilotTgt);
@@ -525,9 +525,9 @@ function centraBarra(azzera){
   if(manovra)manovraFine("Manovra interrotta — barra ripresa");
   if(azzera){boat.rudderTrim=0;boat.rudderCmd=0;}
   else boat.rudderCmd=boat.rudderTrim;
-  if(game.pilot){game.pilot=0;say("Autotimoniere disinserito — "+(boat.rudderTrim?"barra al cavallino":"barra dritta"));}
-  else if(azzera) say("Barra dritta e cavallino azzerato");
-  else if(boat.rudderTrim) say("Barra riportata al cavallino — "+barraDesc(boat.rudderTrim));
+  if(game.pilot){game.pilot=0;say("Autotimoniere disinserito — "+(boat.rudderTrim?"barra al fermabarra":"barra dritta"));}
+  else if(azzera) say("Barra dritta e fermabarra azzerato");
+  else if(boat.rudderTrim) say("Barra riportata al fermabarra — "+barraDesc(boat.rudderTrim));
 }
 
 /* ── la partenza assistita ──
@@ -579,7 +579,7 @@ const AIUTO_IMPARA=0.6;     // con che rapidità il cavallino insegue l'orzata
 function barraAiutoPasso(dt){
   if(!barraAiuto||game.pilot||manovra){ boat.mollata=0; boat.cmdPrec=boat.rudderCmd; return; }
   const toccata=tasti["arrowleft"]||tasti["a"]||tasti["arrowright"]||tasti["d"]||
-                tasti[","]||tasti["."]||boat.rudderCmd!==boat.cmdPrec||
+                boat.rudderCmd!==boat.cmdPrec||
                 (joy.on&&joy.timone.id!=null);
   boat.mollata=toccata?0:boat.mollata+dt;
   if(boat.mollata>=AIUTO_MOLLA&&Math.hypot(boat.vx,boat.vy)>0.4&&!boat.grounded){
@@ -601,6 +601,7 @@ function barraAiutoPasso(dt){
    e basta, gira dopo il passo e non tocca niente. */
 let veleMaleT=0, veleBeneT=0, veleDetto=false;
 function avvisoVele(dt){
+  if(!avvisiAiuto){ veleMaleT=0; return; }
   const stallo=boat.stM==="stallo"||(!boat.jibFurled&&!boat.spi&&boat.stJ==="stallo");
   const male=!game.auto&&!manovra&&(stallo||boat.stM==="cazzata");
   if(!male){ veleMaleT=0; veleBeneT+=dt; if(veleBeneT>3) veleDetto=false; return; }
@@ -765,8 +766,8 @@ function comando(k,shift){
     if(game.pilot>=2) say("Governa l'autotimoniere: Z per riprendere la barra");
     else{
       boat.rudderTrim=boat.rudderCmd;
-      say(Math.abs(boat.rudderTrim)<0.02?"Cavallino azzerato — la barra è dritta"
-          :"Cavallino preso a "+barraDesc(boat.rudderTrim)+" — la barra torna qui, non al centro");
+      say(Math.abs(boat.rudderTrim)<0.02?"Fermabarra azzerato — la barra è dritta"
+          :"Fermabarra preso a "+barraDesc(boat.rudderTrim)+" — la barra torna qui, non al centro");
     }
   }
   if(k===" ") centraBarra(shift);
@@ -792,12 +793,10 @@ function input(dt){
     if(L&&!R) boat.rudderCmd=clamp(boat.rudderCmd-1.15*dt,-1,1);
     else if(R&&!L) boat.rudderCmd=clamp(boat.rudderCmd+1.15*dt,-1,1);
   }
-  // cavallino: cinque volte più fine delle frecce, e sposta il neutro con sé
-  if(game.pilot<2){
-    const ct=0.22*dt;
-    if(tasti[","]&&!tasti["."]) setCavallino(boat.rudderTrim-ct);
-    else if(tasti["."]&&!tasti[","]) setCavallino(boat.rudderTrim+ct);
-  }
+  /* Il fermabarra non si sposta più a mano con `,` e `.`: lo sposta da sé
+     la barra che tiene la rotta, e a mano resta K («prendilo qui»). Le due
+     lettere restano nella maschera di src/sim/registro.js solo perché
+     l'ordine dei bit è quello dei registri già salvati. */
   if(!game.auto){
     const rate=50*D2R*dt, both=!!tasti["shift"];
     const IN=tasti["arrowup"]||tasti["w"], OUT=tasti["arrowdown"]||tasti["s"];
@@ -826,7 +825,7 @@ function input(dt){
    scotte 6°, barra 0,25 di corsa, cavallino 0,05 (un quinto della barra,
    come `,` `.` stanno alle frecce), rotta impostata 5°.               */
 let wheelInv=false, wheelStep=0.2;   // il predefinito è 1/5: deve stare in accordo con #wstep
-const W_SCOTTA=0.06*D2R, W_BARRA=0.0025, W_CAVALLINO=0.0005, W_ROTTA=0.05*D2R;
+const W_SCOTTA=0.06*D2R, W_BARRA=0.0025, W_ROTTA=0.05*D2R;
 
 function rotella(e){
   const u=e.deltaMode===1?16:(e.deltaMode===2?400:1);      // righe o pagine -> pixel
@@ -861,12 +860,11 @@ function rotella(e){
     if(!s)return;
     // il timone va al contrario delle scotte: rotella IN SU a dritta, IN GIÙ
     // a sinistra, come la ruota del timone che si gira dalla parte in cui si
-    // vuole andare. Vale per tutto quello che governa — barra, cavallino e
-    // rotta impostata — perché è lo stesso gesto e deve far accostare la
+    // vuole andare. Vale per tutto quello che governa — barra e rotta
+    // impostata — perché è lo stesso gesto e deve far accostare la
     // barca sempre dalla stessa parte.
     const g=-s;
     if(game.pilot>=2) game.pilotTgt=norm(game.pilotTgt+g*W_ROTTA);   // sposta la rotta impostata
-    else if(e.shiftKey) setCavallino(boat.rudderTrim+g*W_CAVALLINO); // Alt+Maiusc = il neutro
     else boat.rudderCmd=clamp(boat.rudderCmd+g*W_BARRA,-1,1);
     return;
   }
@@ -1561,6 +1559,7 @@ function drawGhost(){
    metà del lavoro. Sotto mezzo grado al secondo non si disegna. */
 const ROT_ANTICIPO=3;
 function drawRotazione(){
+  if(!avvisiAiuto) return;
   const r=boat.yawRate;
   if(!Number.isFinite(r)||Math.abs(r)<0.5*D2R) return;
   const R=K.LOA*1.05, giro=clamp(r*ROT_ANTICIPO,-70*D2R,70*D2R);
@@ -1944,7 +1943,7 @@ function drawHUD(){
   let btxt,bcol;
   if(!sens){btxt="NEUTRO — TIENE LA ROTTA";bcol=C("--good");}
   else if(bal>0.30){btxt="ORZA — CAZZA IL FIOCCO";bcol=C("--warn");}
-  else if(bal<-0.30){btxt="PUGGIA — CAZZA LA RANDA";bcol=C("--warn");}
+  else if(bal<-0.30){btxt="POGGIA — CAZZA LA RANDA";bcol=C("--warn");}
   else{btxt="NEUTRO — TIENE LA ROTTA";bcol=C("--good");}
   ctx.textAlign="right";ctx.font="10px ui-monospace,monospace";ctx.fillStyle=bcol;
   ctx.fillText(btxt,gx+gw,by+88);ctx.textAlign="left";
@@ -1974,7 +1973,7 @@ function drawHUD(){
   // col cavallino inserito la riga dice quello: un neutro spostato senza
   // segnale fisso è esattamente l'inganno già corretto per le vele automatiche
   const cavOn=!game.pilot&&Math.abs(boat.rudderTrim)>0.005;
-  label(cavOn?"CAVALLINO":"AUTOTIMONIERE",gx,by+164);
+  label(cavOn?"FERMABARRA":"AUTOTIMONIERE",gx,by+164);
   ctx.textAlign="right";ctx.font="10px ui-monospace,monospace";
   if(cavOn){ctx.fillStyle=C("--accent");
     ctx.fillText(Math.round(Math.abs(boat.rudderTrim)*100)+"% "+(boat.rudderTrim>0?"DRITTA":"SIN")
@@ -2175,7 +2174,7 @@ function drawHUD(){
     panel(px2,py2,pw2,96);
     ctx.textAlign="left";ctx.font="11px ui-monospace,monospace";
     ctx.fillStyle=C("--accent");
-    ctx.fillText(ag?"INCAGLIATO — COME LIBERARSI":"IN PANNE — COME RIPARTIRE",px2+14,py2+22);
+    ctx.fillText(ag?"INCAGLIATO — COME LIBERARSI":"NEI FERRI — COME RIPARTIRE",px2+14,py2+22);
     ctx.font="11px ui-monospace,monospace";ctx.fillStyle=C("--chart");
     const steps=ag?[
       "1.  Lasca tutto: le vele ti spingono a riva   (\u2193)",
@@ -2421,18 +2420,29 @@ document.getElementById("wstep").onchange=e=>{
   const passo=e.target.options[e.target.selectedIndex].textContent.trim();
   say("Passo delle rotelle "+passo+" — uno scatto ≈ "+gradi+"° di scotta");
 };
-document.getElementById("easy").onchange=e=>{
-  assist=e.target.checked?0.55:1;
-  say(e.target.checked?"Mare facile — raffiche e squilibri attenuati":"Mare vero — raffiche piene");
+/* Un solo selettore per gli aiuti, al posto delle caselle sparse. Pieni:
+   mare facile (raffiche e squilibri attenuati, e con lui la partenza
+   assistita), barra che tiene la rotta, avvisi. Pochi: mare vero, ma la
+   barra e gli avvisi restano. Nessuno: tutto a mano. T, Z e O restano
+   tasti, perché sono azioni e non impostazioni. */
+const AIUTI={
+  pieni:  {assist:0.55, barra:true,  avvisi:true,
+           msg:"Aiuti pieni — mare facile, barra che tiene la rotta, avvisi"},
+  pochi:  {assist:1,    barra:true,  avvisi:true,
+           msg:"Pochi aiuti — mare vero, ma la barra tiene la rotta e gli avvisi restano"},
+  nessuno:{assist:1,    barra:false, avvisi:false,
+           msg:"Nessun aiuto — mare vero, la barra resta dove la lasci, niente avvisi"}
 };
+let avvisiAiuto=true;      // l'arco davanti alla prua e la vela in stallo detta a voce
+function impostaAiuti(livello){
+  const a=AIUTI[livello]||AIUTI.pieni;
+  assist=a.assist; barraAiuto=a.barra; avvisiAiuto=a.avvisi;
+  say(a.msg);
+}
+document.getElementById("aiuti").onchange=e=>{ impostaAiuti(e.target.value); e.target.blur(); };
 document.getElementById("wind").oninput=e=>{
   windBase=parseFloat(e.target.value);
   document.getElementById("windv").textContent=windBase.toFixed(1)+" m/s";
-};
-document.getElementById("barraaiuto").onchange=e=>{
-  barraAiuto=e.target.checked;
-  say(barraAiuto?"Barra che tiene la rotta — mollata, torna al cavallino e lo trova da sola"
-                :"Barra libera — resta dove la lasci, il cavallino lo tieni tu");
 };
 document.getElementById("meteo").onchange=e=>{
   meteoDin=e.target.checked;
@@ -4053,7 +4063,7 @@ const TUT=[
  txt:"I <b>tratteggi</b> sull'acqua scorrono nella direzione in cui soffia il vento: più sono lunghi e chiari, più è forte. Nella <b>rosa</b> in alto a destra la freccia arancione indica da dove viene, e il settore giallo è la zona in cui non puoi navigare. La rosa è orientata a prua: sta ferma la barchetta e gira il mondo."},
 
 {ttl:"La barra",hi:"rudder",init(){tut.mem.h0=boat.h;},
- txt:"Le <b>frecce sinistra e destra</b> muovono la barra, che <b>resta dove la lasci</b>: non torna al centro da sola. Sull'indicatore TIMONE il segno chiaro è dove l'hai messa, quello pieno è dove è arrivata la pala. <b>Spazio</b> la rimette dritta. Per gli aggiustamenti piccoli ci sono <b>,</b> e <b>.</b>, cinque volte più fini: ci torniamo fra poco, perché sono la chiave per non combattere col timone. Se preferisci il mouse, <b>Alt + rotella</b> — o il <b>tasto destro premuto</b> mentre giri la rotella — muove la barra e la lascia dov'è: in su a dritta, in giù a sinistra, dalla parte in cui gireresti la ruota. Un <b>doppio click del tasto destro</b> la rimette dritta, come Spazio.",
+ txt:"Le <b>frecce sinistra e destra</b> muovono la barra. Quando la molli, la <b>barra che tiene la rotta</b> la riporta al <b>fermabarra</b>, il punto in cui la prua sta ferma, e lo sposta da sola se la barca comincia a girare. Sull'indicatore TIMONE il segno chiaro è dove l'hai messa, quello pieno è dove è arrivata la pala. <b>Spazio</b> la riporta al fermabarra, <b>K</b> fissa il fermabarra dove la barra è adesso. Se preferisci il mouse, <b>Alt + rotella</b> — o il <b>tasto destro premuto</b> mentre giri la rotella — muove la barra e la lascia dov'è: in su a dritta, in giù a sinistra, dalla parte in cui gireresti la ruota. Un <b>doppio click del tasto destro</b> la rimette dritta, come Spazio.",
  goal:"Accosta finché la rotta è cambiata di 60°",
  ok:()=>Math.abs(norm(boat.h-tut.mem.h0))>60*D2R},
 
@@ -4068,18 +4078,18 @@ const TUT=[
  ok:()=>kn()>4.5},
 
 {ttl:"Il muro del vento",hi:"sails",
- txt:"Adesso rompiamo qualcosa apposta. <b>Orza</b>, cioè gira verso il vento, e continua. Vedrai le vele diventare <b>ambra e trasparenti</b>, i filetti rossi sollevarsi, e la barca fermarsi. Entro ~35° dal vento non si naviga: si chiama essere <b>in panne</b>.",
+ txt:"Adesso rompiamo qualcosa apposta. <b>Orza</b>, cioè gira verso il vento, e continua. Vedrai le vele diventare <b>ambra e trasparenti</b>, i filetti rossi sollevarsi, e la barca fermarsi. Entro ~35° dal vento non si naviga: si chiama restare <b>nei ferri</b>.",
  goal:"Fermati con la prua nel vento (sotto 1,2 nodi)",
  ok:()=>kn()<1.2&&Math.abs(boat.beta)<45*D2R},
 
-{ttl:"Uscire dalla panne",hi:"sails",init(){tut.mem.used=false;},
+{ttl:"Uscire dai ferri",hi:"sails",init(){tut.mem.used=false;},
  txt:"Da fermo il timone non serve a niente: senza acqua che scorre sulla pala non gira niente. La manovra vera è il <b>fiocco a collo</b>: premi <b>B</b>. Il fiocco viene tenuto dal lato sbagliato, diventa azzurro, e il vento spinge la prua sottovento. Aiuta anche lascare la randa.",
  goal:"Premi B e fai cadere la prua oltre i 65° dal vento",
  ok(){if(boat.jibBack)tut.mem.used=true;
       return tut.mem.used&&Math.abs(boat.beta)>65*D2R&&kn()>1.5;}},
 
 {ttl:"Il bilanciamento",hi:"balance",hold:6,
- txt:"La <b>randa</b> tira a poppavia del centro della barca e la fa <b>orzare</b>; il <b>fiocco</b> tira a prua e la fa <b>puggiare</b>. La barra dell'indicatore BILANCIAMENTO dice chi sta vincendo. Portala al centro cazzando o lascando una delle due, e la barca tiene la rotta da sola. È il vero motivo per cui in barca si toccano le scotte, non il timone.<br><br>Quello che resta lo assorbe il <b>cavallino</b>: di bolina serve un quarto di barra tenuta ferma, e con <b>,</b> e <b>.</b> sposti il <i>neutro</i> lì. Da allora <b>Spazio</b> riporta la barra al cavallino, non al centro, quindi correggere una raffica non ti fa perdere la regolazione.",
+ txt:"La <b>randa</b> tira a poppavia del centro della barca e la fa <b>orzare</b>; il <b>fiocco</b> tira a prua e la fa <b>poggiare</b>. La barra dell'indicatore BILANCIAMENTO dice chi sta vincendo. Portala al centro cazzando o lascando una delle due, e la barca tiene la rotta da sola. È il vero motivo per cui in barca si toccano le scotte, non il timone.<br><br>Quello che resta lo assorbe il <b>cavallino</b>: di bolina serve un quarto di barra tenuta ferma, e con <b>,</b> e <b>.</b> sposti il <i>neutro</i> lì. Da allora <b>Spazio</b> riporta la barra al cavallino, non al centro, quindi correggere una raffica non ti fa perdere la regolazione.",
  goal:"Naviga sopra i 3 nodi con bilanciamento neutro e barra quasi al centro, per 6 secondi",
  ok:()=>kn()>3&&Math.abs(boat.balance)<0.28&&Math.abs(boat.rudderCmd)<0.18},
 
