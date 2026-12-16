@@ -1,10 +1,14 @@
-/* La barca della vista 3D: scafo, albero, randa, fiocco, sartiame,
-   barra, filetti e segnavento. Solo disegno: tutto quello che si muove
-   lo dice lo stato della fisica (`P.b`).
+/* La barca della vista 3D: scafo, albero, vele, sartiame, barra, filetti
+   e segnavento. Solo disegno: tutto quello che si muove lo dice lo stato
+   della fisica (`P.b`).
+
+   Due modelli, con le misure in `MODELLI`: lo sloop di 11 m
+   (`crociera11`) e la deriva da crociera a una vela (`deriva`, vedi
+   flotta3d.js). Lo scafo, l'attrezzatura e il punto da cui si guarda
+   discendono da quelle misure.
 
    Riferimento locale: prua verso -z, dritta verso +x, alto +y, origine
-   al centro della barca a pelo d'acqua. Misure in metri, per uno sloop
-   di 11 m come `crociera11`.
+   al centro della barca a pelo d'acqua. Misure in metri.
 
    Gli angoli della fisica (prua, boma, fiocco) sono in convenzione
    bussola relativa alla prua: un angolo `a` diventa la direzione locale
@@ -16,36 +20,59 @@ import * as THREE from "three";
    inclina un po' l'orizzonte: 0,05 → 7°, 0,12 → 11°, 0,62 → 30°. */
 export const sbandaGradi = h => Math.sign(h) * 40 * Math.pow(Math.abs(h), 0.6);
 
+/* Le misure. `lung` lunghezza dello scafo, `baglio` mezzo baglio
+   massimo, `bordo` altezza del ponte a centro barca, `cav` quanto sale
+   a prua, `fondo` pescaggio dello scafo (senza chiglia). L'albero sta a
+   `alberoU` della lunghezza da prua. `occhio`: dove siede chi governa,
+   come frazione di lunghezza (`u`), altezza sopra il ponte e distanza
+   dal centro verso sopravvento. */
+export const MODELLI = {
+  crociera11: { lung: 10.6, baglio: 1.85, bordo: 1.0, cav: 0.35, fondo: 0.5,
+    alberoU: 0.4, alberoH: 15.6, bomaSu: 1.75, bomaL: 4.6, fiocco: true,
+    tuga: true, aperta: false, battagliola: true, barraL: 1.4,
+    occhio: { u: 0.9, su: 1.15, lato: 1.15 } },
+  deriva: { lung: 4.5, baglio: 0.82, bordo: 0.42, cav: 0.12, fondo: 0.2,
+    alberoU: 0.2, alberoH: 6.0, bomaSu: 0.8, bomaL: 2.9, fiocco: false,
+    tuga: false, aperta: true, battagliola: false, barraL: 1.0,
+    occhio: { u: 0.74, su: 0.72, lato: 0.78 } }
+};
+
 /* Lo scafo per sezioni: mezzo baglio, cavallino del ponte e fondo
    cambiano lungo la barca; ogni sezione è una U dal trincarino di
    sinistra a quello di dritta passando per la chiglia. */
-const LUNG = 10.6, PRUA_Z = -5.5;
-function baglio(u){ return u < 0.6 ? 1.85 * Math.pow(Math.sin(u / 0.6 * Math.PI / 2), 0.7)
-                                   : 1.85 * (1 - 0.25 * ((u - 0.6) / 0.4) ** 2); }
-export function ponte(u){ return 1.0 + 0.35 * (1 - u) ** 2; }
-function fondo(u){ return -0.12 - 0.5 * Math.pow(Math.sin(Math.PI * Math.min(u * 1.05, 1)), 0.6); }
-export const zDaU = u => PRUA_Z + u * LUNG;
+function forme(M){
+  const prua = -M.lung * 0.52;
+  const baglio = u => u < 0.6 ? M.baglio * Math.pow(Math.sin(u / 0.6 * Math.PI / 2), 0.7)
+                              : M.baglio * (1 - 0.25 * ((u - 0.6) / 0.4) ** 2);
+  const ponte = u => M.bordo + M.cav * (1 - u) ** 2;
+  const fondo = u => -0.12 * M.fondo / 0.5 - M.fondo * Math.pow(Math.sin(Math.PI * Math.min(u * 1.05, 1)), 0.6);
+  const z = u => prua + u * M.lung;
+  return { baglio, ponte, fondo, z };
+}
 
-function creaScafo(){
-  const N = 28, M = 10;
+function creaScafo(M, F){
+  const N = 28, K = 10;
   const pos = [], idx = [], dpos = [], didx = [];
+  // la deriva è aperta: il piano di calpestio sta sotto il bordo
+  const calpestio = u => M.aperta ? F.ponte(u) - 0.3 : F.ponte(u);
   for (let i = 0; i <= N; i++){
-    const u = i / N, z = zDaU(u), hb = baglio(u), yt = ponte(u), yk = fondo(u);
-    for (let j = 0; j <= M; j++){
-      const f = -Math.PI / 2 + Math.PI * j / M;
+    const u = i / N, z = F.z(u), hb = F.baglio(u), yt = F.ponte(u), yk = F.fondo(u);
+    for (let j = 0; j <= K; j++){
+      const f = -Math.PI / 2 + Math.PI * j / K;
       pos.push(hb * Math.sin(f), yt - (yt - yk) * Math.pow(Math.cos(f), 1.5), z);
     }
-    dpos.push(-hb, yt, z, hb, yt, z);
+    const w = M.aperta ? hb * 0.85 : hb;
+    dpos.push(-w, calpestio(u), z, w, calpestio(u), z);
   }
   for (let i = 0; i < N; i++)
-    for (let j = 0; j < M; j++){
-      const a = i * (M + 1) + j, b = a + M + 1;
+    for (let j = 0; j < K; j++){
+      const a = i * (K + 1) + j, b = a + K + 1;
       idx.push(a, a + 1, b, a + 1, b + 1, b);
     }
   // specchio di poppa: un ventaglio sull'ultima sezione
-  const c = pos.length / 3, ul = N * (M + 1);
-  pos.push(0, ponte(1) * 0.6 + fondo(1) * 0.4, zDaU(1));
-  for (let j = 0; j < M; j++) idx.push(c, ul + j + 1, ul + j);
+  const c = pos.length / 3, ul = N * (K + 1);
+  pos.push(0, F.ponte(1) * 0.6 + F.fondo(1) * 0.4, F.z(1));
+  for (let j = 0; j < K; j++) idx.push(c, ul + j + 1, ul + j);
   for (let i = 0; i < N; i++){ const a = 2 * i; didx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
 
   const g = new THREE.BufferGeometry();
@@ -55,19 +82,23 @@ function creaScafo(){
   gd.setAttribute("position", new THREE.Float32BufferAttribute(dpos, 3));
   gd.setIndex(didx); gd.computeVertexNormals();
   const gruppo = new THREE.Group();
-  gruppo.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: "#f4f1ea", side: THREE.DoubleSide })));
-  gruppo.add(new THREE.Mesh(gd, new THREE.MeshLambertMaterial({ color: "#b48a5a", side: THREE.DoubleSide })));
-  // tuga
-  const tuga = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.55, 3.4),
-                              new THREE.MeshLambertMaterial({ color: "#f2efe6" }));
-  tuga.position.set(0, ponte(0.42) + 0.25, -0.6);
-  gruppo.add(tuga);
-  // pozzetto: le panche ai lati, per dare la misura da dove si guarda
-  for (const s of [-1, 1]){
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 2.6),
-                             new THREE.MeshLambertMaterial({ color: "#a98257" }));
-    p.position.set(s * 1.25, ponte(0.8) + 0.16, 2.9);
-    gruppo.add(p);
+  gruppo.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: M.aperta ? "#e9e2cf" : "#f4f1ea", side: THREE.DoubleSide })));
+  gruppo.add(new THREE.Mesh(gd, new THREE.MeshLambertMaterial({ color: M.aperta ? "#c7b48f" : "#b48a5a", side: THREE.DoubleSide })));
+  const box = (w, h, l, colore, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), new THREE.MeshLambertMaterial({ color: colore }));
+    m.position.set(x, y, z); gruppo.add(m);
+  };
+  if (M.tuga){
+    box(2.3, 0.55, 3.4, "#f2efe6", 0, F.ponte(0.42) + 0.25, F.z(0.42) + 0.75);
+    // pozzetto: le panche ai lati, per dare la misura da dove si guarda
+    for (const s of [-1, 1]) box(0.3, 0.32, 2.6, "#a98257", s * 1.25, F.ponte(0.8) + 0.16, F.z(0.77));
+  }
+  if (M.aperta){
+    // coperta di prua, falchette, banco e cassa della deriva
+    box(M.baglio * 1.3, 0.05, M.lung * 0.2, "#efe9da", 0, F.ponte(0.1) - 0.02, F.z(0.1));
+    for (const s of [-1, 1]) box(0.16, 0.06, M.lung * 0.75, "#8a6a45", s * M.baglio * 0.86, F.ponte(0.55), F.z(0.55));
+    box(M.baglio * 1.7, 0.05, 0.25, "#8a6a45", 0, F.ponte(0.45) - 0.1, F.z(0.45));
+    box(0.08, 0.3, 1.0, "#cfc6b0", 0, F.ponte(0.38) - 0.15, F.z(0.38));
   }
   return gruppo;
 }
@@ -110,38 +141,37 @@ function segmenti(n, colore){
   return l;
 }
 
-/* Punti fissi dell'attrezzatura. */
-const ALBERO_Z = -1.3, ALBERO_H = 15.6;
-const PIEDE_Y = ponte(0.4);
-const TESTA = new THREE.Vector3(0, PIEDE_Y + ALBERO_H, ALBERO_Z);
-const MURA_F = new THREE.Vector3(0, ponte(0.02) + 0.1, -5.35);       // mura del fiocco, a prua
-const STRALLO_TOP = new THREE.Vector3(0, PIEDE_Y + ALBERO_H * 0.88, ALBERO_Z);
-const BOMA_Y = PIEDE_Y + 1.75, BOMA_L = 4.6;          // sopra la testa di chi governa
-export const OCCHIO = new THREE.Vector3(0, ponte(0.9) + 1.15, 4.0);   // seduto al timone
+export function creaBarca(id){
+  const M = MODELLI[id] || MODELLI.crociera11, F = forme(M);
+  // punti fissi dell'attrezzatura
+  const alberoZ = F.z(M.alberoU), piede = F.ponte(M.alberoU);
+  const testaD = new THREE.Vector3(0, piede + M.alberoH, alberoZ);
+  const muraF = new THREE.Vector3(0, F.ponte(0.02) + 0.1, F.z(0.015));
+  const stralloTop = new THREE.Vector3(0, piede + M.alberoH * 0.88, alberoZ);
+  const R = { M, F, alberoZ, piede, testaD, muraF, stralloTop,
+              bomaY: piede + M.bomaSu, randaH: M.alberoH - M.bomaSu - 0.15 };
 
-export function creaBarca(){
   const barca = new THREE.Group();        // posizione e prua
   const scafo = new THREE.Group();        // sbandamento e beccheggio
   barca.add(scafo);
-  scafo.add(creaScafo());
+  scafo.add(creaScafo(M, F));
 
-  const legno = new THREE.MeshLambertMaterial({ color: "#c9c9c9" });
-  const albero = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, ALBERO_H, 8), legno);
-  albero.position.set(0, PIEDE_Y + ALBERO_H / 2, ALBERO_Z);
+  const alluminio = new THREE.MeshLambertMaterial({ color: "#c9c9c9" });
+  const r0 = M.alberoH > 10 ? 0.1 : 0.05;
+  const albero = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.7, r0, M.alberoH, 8), alluminio);
+  albero.position.set(0, piede + M.alberoH / 2, alberoZ);
   scafo.add(albero);
 
-  // sartiame fisso: strallo, paterazzo, sartie, battagliola
-  const sart = [
-    MURA_F, STRALLO_TOP,
-    TESTA, new THREE.Vector3(0, ponte(1) + 0.1, zDaU(1) - 0.1),
-    TESTA, new THREE.Vector3(1.75, ponte(0.5), -0.9),
-    TESTA, new THREE.Vector3(-1.75, ponte(0.5), -0.9)
-  ];
-  for (const s of [-1, 1]){
+  // sartiame fisso: strallo, paterazzo (solo lo sloop), sartie, battagliola
+  const sart = [muraF, stralloTop];
+  const sartia = F.baglio(M.alberoU + 0.05) * 0.95;
+  for (const s of [-1, 1]) sart.push(testaD, new THREE.Vector3(s * sartia, F.ponte(M.alberoU + 0.05), alberoZ + M.lung * 0.04));
+  if (M.fiocco) sart.push(testaD, new THREE.Vector3(0, F.ponte(1) + 0.1, F.z(1) - 0.1));
+  if (M.battagliola) for (const s of [-1, 1]){
     let prev = null;
     for (let u = 0.12; u <= 0.97; u += 0.085){
-      const p = new THREE.Vector3(s * baglio(u) * 0.97, ponte(u) + 0.6, zDaU(u));
-      sart.push(new THREE.Vector3(p.x, ponte(u), p.z), p);      // candeliere
+      const p = new THREE.Vector3(s * F.baglio(u) * 0.97, F.ponte(u) + 0.6, F.z(u));
+      sart.push(new THREE.Vector3(p.x, F.ponte(u), p.z), p);    // candeliere
       if (prev) sart.push(prev, p);                             // draglia
       prev = p;
     }
@@ -150,49 +180,52 @@ export function creaBarca(){
 
   // boma e randa: la randa vive nel riferimento del boma
   const boma = new THREE.Group();
-  boma.position.set(0, BOMA_Y, ALBERO_Z);
-  const asta = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, BOMA_L, 6), legno);
-  asta.rotation.x = Math.PI / 2; asta.position.z = -BOMA_L / 2;
+  boma.position.set(0, R.bomaY, alberoZ);
+  const asta = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.6, r0 * 0.6, M.bomaL, 6), alluminio);
+  asta.rotation.x = Math.PI / 2; asta.position.z = -M.bomaL / 2;
   boma.add(asta);
-  const randa = creaVela("#f7f5ef");
+  const randa = creaVela(M.fiocco ? "#f7f5ef" : "#fbf3e2");
   boma.add(randa);
   scafo.add(boma);
 
   const fiocco = creaVela("#f1efe8");
+  fiocco.visible = M.fiocco;
   scafo.add(fiocco);
 
-  // barra del timone
+  // barra del timone, imperniata sullo specchio di poppa
   const barra = new THREE.Group();
-  barra.position.set(0, ponte(0.97) + 0.35, zDaU(0.97));
-  const bastone = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.4),
+  barra.position.set(0, F.ponte(0.98) + (M.aperta ? 0.05 : 0.35), F.z(0.98));
+  const bastone = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, M.barraL),
                                  new THREE.MeshLambertMaterial({ color: "#7a5230" }));
-  bastone.position.z = -0.7;
+  bastone.position.z = -M.barraL / 2;
   barra.add(bastone);
   scafo.add(barra);
 
   // segnavento in testa d'albero: la freccia punta da dove viene il vento apparente
   const segnavento = new THREE.Group();
-  segnavento.position.copy(TESTA).add(new THREE.Vector3(0, 0.15, 0));
-  const freccia = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 6),
+  segnavento.position.copy(testaD).add(new THREE.Vector3(0, 0.15, 0));
+  const sv = M.alberoH > 10 ? 1 : 0.6;
+  const freccia = new THREE.Mesh(new THREE.ConeGeometry(0.09 * sv, 0.5 * sv, 6),
                                  new THREE.MeshBasicMaterial({ color: "#222" }));
-  freccia.rotation.x = -Math.PI / 2; freccia.position.z = -0.45;
-  const coda = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.3),
+  freccia.rotation.x = -Math.PI / 2; freccia.position.z = -0.45 * sv;
+  const coda = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22 * sv, 0.3 * sv),
                               new THREE.MeshBasicMaterial({ color: "#e2662d" }));
-  coda.position.z = 0.35;
+  coda.position.z = 0.35 * sv;
   segnavento.add(freccia, coda);
   scafo.add(segnavento);
 
   // filetti: tre coppie sul fiocco (sopravvento rosso, sottovento verde)
-  // e tre sulla balumina della randa
+  // e tre sulla balumina della randa. Sulla deriva senza fiocco, le
+  // coppie vanno sulla randa, vicino all'albero.
   const filSopra = segmenti(3, "#d33"), filSotto = segmenti(3, "#2a2"), filBal = segmenti(3, "#e2662d");
-  scafo.add(filSopra, filSotto);
+  if (M.fiocco) scafo.add(filSopra, filSotto); else boma.add(filSopra, filSotto);
   boma.add(filBal);
 
   const testa = new THREE.Group();        // la testa di chi sta al timone
-  testa.position.copy(OCCHIO);
+  testa.position.set(0, F.ponte(M.occhio.u) + M.occhio.su, F.z(M.occhio.u));
   scafo.add(testa);
 
-  return { barca, scafo, boma, randa, fiocco, barra, segnavento, filSopra, filSotto, filBal, testa };
+  return { barca, scafo, boma, randa, fiocco, barra, segnavento, filSopra, filSotto, filBal, testa, R };
 }
 
 /* Stato di una vela dai nomi della fisica (`trimState`). */
@@ -202,8 +235,28 @@ const stalla = s => s === "cazzata" || s === "stallo";
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(),
       _n = new THREE.Vector3(), _l = new THREE.Vector3(), _e = new THREE.Vector3();
 
+/* Tre coppie di filetti: `punto(u, v, out)` dà la vela, `n` la normale
+   verso sottovento, `st` lo stato della vela. */
+function filetti(B, punto, n, st, t){
+  const sop = B.filSopra.geometry.attributes.position, sot = B.filSotto.geometry.attributes.position;
+  const o = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
+  const L = B.R.M.alberoH > 10 ? 0.32 : 0.2;
+  [0.25, 0.5, 0.75].forEach((v, i) => {
+    punto(0.15, v, o); punto(0.3, v, q);
+    dir.subVectors(q, o).normalize();
+    for (const [attr, segno, agitato] of [[sop, -1, sventa(st)], [sot, 1, stalla(st)]]){
+      const s = o.clone().addScaledVector(n, segno * 0.04);
+      const ang = agitato ? 1.1 + 0.8 * Math.sin(t * 25 + i * 1.7 + segno) : 0.08 * Math.sin(t * 19 + i);
+      const e = s.clone().addScaledVector(dir, L * Math.cos(ang))
+                         .add(new THREE.Vector3(0, L * Math.sin(ang), 0));
+      attr.setXYZ(2 * i, s.x, s.y, s.z); attr.setXYZ(2 * i + 1, e.x, e.y, e.z);
+    }
+  });
+  sop.needsUpdate = sot.needsUpdate = true;
+}
+
 export function aggiornaBarca(B, P, t){
-  const b = P.b, k = P.k;
+  const b = P.b, k = P.k, { M } = B.R;
   B.barca.position.set(b.x, 0, b.y);
   B.barca.rotation.y = -b.h;
   // sbandamento: forza laterale verso dritta (heel > 0) = dritta giù
@@ -213,8 +266,8 @@ export function aggiornaBarca(B, P, t){
 
   // chi governa siede sopravvento, e passa dall'altra parte quando la
   // barca vira: il boma va a -x quando boomSide = +1, quindi sopravvento è +x
-  const xs = 1.15 * b.boomSide;
-  B.testa.position.x += (xs - B.testa.position.x) * Math.min(1, 0.04);
+  const xs = M.occhio.lato * b.boomSide;
+  B.testa.position.x += (xs - B.testa.position.x) * 0.04;
   B.barra.rotation.y = b.rudder * 0.6;          // la barra va dalla parte opposta alla virata
   B.segnavento.rotation.y = -b.beta;
 
@@ -222,30 +275,37 @@ export function aggiornaBarca(B, P, t){
   B.boma.rotation.y = -b.boomDraw;
   const lato = b.boomSide;                      // +x locale del boma è sottovento quando lato = +1
   const frac = k.REEF[b.reef] ?? 1;
-  const H = (ALBERO_H - 1.6) * Math.pow(frac, 0.7);
+  const H = B.R.randaH * Math.pow(frac, 0.7);
   const pancia = 0.11 * Math.sqrt(Math.max(0, 1 - b.luff));
-  const sbatte = b.luff;
-  riscriviVela(B.randa, (u, v, o) => {
-    const corda = (BOMA_L - 0.15) * (1 - v) + 0.18 * v;
+  const sbatte = b.luff * (M.alberoH > 10 ? 0.35 : 0.18);
+  const bl = M.bomaL;
+  const formaRanda = (u, v, o) => {
+    const corda = (bl - 0.15) * (1 - v) + 0.18 * v;
     const c = Math.sin(Math.PI * Math.pow(u, 0.8));
     let x = lato * (pancia * corda * c + 0.12 * v * u * corda);              // pancia e svergolamento
-    x += sbatte * 0.35 * Math.sin(9 * u - 13 * t + 3 * v) * Math.sin(Math.PI * u) * (0.4 + v);
+    x += sbatte * Math.sin(9 * u - 13 * t + 3 * v) * Math.sin(Math.PI * u) * (0.4 + v);
     o.set(x, 0.05 + v * H, -u * corda);
-  });
+  };
+  riscriviVela(B.randa, formaRanda);
   // filetti di balumina: dritti quando la randa porta, sventolano se è stallata
   {
-    const a = B.filBal.geometry.attributes.position;
-    const va = [0.3, 0.6, 0.85];
-    va.forEach((v, i) => {
-      const corda = (BOMA_L - 0.15) * (1 - v) + 0.18 * v;
+    const a = B.filBal.geometry.attributes.position, L = M.alberoH > 10 ? 0.35 : 0.22;
+    [0.3, 0.6, 0.85].forEach((v, i) => {
+      const corda = (bl - 0.15) * (1 - v) + 0.18 * v;
       const y = 0.05 + v * H, z = -corda;
       const st = stalla(b.stM);
       const ang = st ? 1.2 + 0.7 * Math.sin(t * 23 + i * 2) : 0.1 * Math.sin(t * 17 + i);
       a.setXYZ(2 * i, 0, y, z);
-      a.setXYZ(2 * i + 1, lato * 0.3 * Math.sin(ang), y - 0.3 * Math.sin(ang * 0.5) * (st ? 1 : 0),
-               z - 0.35 * Math.cos(ang));
+      a.setXYZ(2 * i + 1, lato * L * Math.sin(ang), y - L * Math.sin(ang * 0.5) * (st ? 1 : 0),
+               z - L * Math.cos(ang));
     });
     a.needsUpdate = true;
+  }
+
+  if (!M.fiocco){
+    // una vela sola: i filetti d'inferitura stanno sulla randa
+    filetti(B, formaRanda, _n.set(lato, 0, 0), b.stM, t);
+    return;
   }
 
   // ─ fiocco: mura a prua, penna sullo strallo, bugna dove dice la scotta
@@ -253,15 +313,16 @@ export function aggiornaBarca(B, P, t){
   B.fiocco.visible = su;
   B.filSopra.visible = B.filSotto.visible = su;
   if (!su) return;
-  const ja = b.jibDraw;
-  const bugna = _c.set(Math.sin(ja) * 4.3, -0.3, -Math.cos(ja) * 4.3).add(MURA_F);
-  _a.subVectors(STRALLO_TOP, MURA_F); _b.subVectors(bugna, MURA_F);
+  const { muraF, stralloTop } = B.R;
+  const ja = b.jibDraw, piede = Math.abs(muraF.z - B.R.alberoZ) * 1.06;
+  const bugna = _c.set(Math.sin(ja) * piede, -0.3, -Math.cos(ja) * piede).add(muraF);
+  _a.subVectors(stralloTop, muraF); _b.subVectors(bugna, muraF);
   _n.crossVectors(_a, _b).normalize();
   if (_n.x * bugna.x < 0) _n.negate();          // la pancia va dalla parte della bugna: sottovento
   const panciaJ = 0.12 * Math.sqrt(Math.max(0, 1 - b.luffJ)), sbatteJ = b.luffJ;
   const punto = (u, v, o) => {
-    _l.copy(MURA_F).lerp(STRALLO_TOP, v);
-    _e.copy(bugna).lerp(STRALLO_TOP, v);
+    _l.copy(muraF).lerp(stralloTop, v);
+    _e.copy(bugna).lerp(stralloTop, v);
     const corda = _l.distanceTo(_e);
     o.copy(_l).lerp(_e, u);
     const c = Math.sin(Math.PI * Math.pow(u, 0.8));
@@ -272,18 +333,5 @@ export function aggiornaBarca(B, P, t){
   riscriviVela(B.fiocco, punto);
   // filetti di inferitura: sopravvento si alza se la vela sventa (troppo
   // lascata o prua troppo al vento), sottovento se è troppo cazzata
-  const sop = B.filSopra.geometry.attributes.position, sot = B.filSotto.geometry.attributes.position;
-  const o = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
-  [0.25, 0.5, 0.75].forEach((v, i) => {
-    punto(0.15, v, o); punto(0.3, v, q);
-    dir.subVectors(q, o).normalize();
-    for (const [attr, segno, agitato] of [[sop, -1, sventa(b.stJ)], [sot, 1, stalla(b.stJ)]]){
-      const s = o.clone().addScaledVector(_n, segno * 0.04);
-      const ang = agitato ? 1.1 + 0.8 * Math.sin(t * 25 + i * 1.7 + segno) : 0.08 * Math.sin(t * 19 + i);
-      const e = s.clone().addScaledVector(dir, 0.32 * Math.cos(ang))
-                         .add(new THREE.Vector3(0, 0.32 * Math.sin(ang), 0));
-      attr.setXYZ(2 * i, s.x, s.y, s.z); attr.setXYZ(2 * i + 1, e.x, e.y, e.z);
-    }
-  });
-  sop.needsUpdate = sot.needsUpdate = true;
+  filetti(B, punto, _n, b.stJ, t);
 }
