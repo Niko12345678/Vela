@@ -10,32 +10,40 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Aggiunto
-- **Il registro dei comandi: la stessa partita, rifatta.** Col seme, il
-  passo fisso e le raffiche legate alla barca, una partenza più quello che
-  ha fatto il timoniere basta a rifare la navigazione cifra per cifra.
-  Ora quel "quello che ha fatto" viene scritto: è la base per un fantasma
-  che sia una rigiocata vera, e per rivedere una traversata.
-  Non si registrano i gesti — tastiera, rotella, dita, menù, consiglio di
-  rotta sono troppe strade, e dimenticarne una vorrebbe dire un rigioco che
-  diverge in silenzio — ma i **controlli** che i gesti cambiano: barra,
-  cavallino, scotte, terzaroli, vele, pilota, rotta impostata, regolazione
-  automatica, vento, mare facile, meteo, barca, la manovra in corso, il pad
-  del timone. All'inizio di ogni passo si guarda cosa è cambiato dalla fine
-  di quello prima: lì in mezzo la simulazione non gira, quindi l'ha fatto
-  il timoniere, da qualunque strada. Si scrive il valore esatto. In più i
-  tasti **tenuti**, che il passo legge mentre gira.
-  Un registro comincia a ogni partenza con una fotografia di tutto quello
-  che la simulazione legge — per questo `mulberry32` sa ora dire a che
-  punto è, senza cambiare un numero della sequenza. Pesa poco: quasi quattro
-  minuti simulati di comandi fitti stanno in 4 kB. Il costo non si misura
-  (0,447 ms per fotogramma a 16× nella harness contro 0,438).
-  `registroCorrente()` e `rigioca(reg)` per ora non hanno un pulsante:
-  dove tenerli e come guardarli viene dopo, insieme al fantasma.
-- **`test/registro.test.js`, sei collaudi.** Il più grosso registra una
-  partita che passa da tutte le strade di comando di oggi, cominciata a
-  metà, e la rigioca a 16× invece che a 4× con la tastiera vera che prova a
-  governare: identica fino all'ultima cifra, raffiche comprese. Provato a
-  rompere — una scotta tolta dai controlli, o la tastiera lasciata passare
-  durante il rigioco — e diventa rosso.
+Tre aiuti nati da due note di chi gioca: partire era difficilissimo, si
+andava in stallo subito, e senza autotimoniere la barca non teneva la
+rotta. Nessuno tocca la fisica — la golden test non si è mossa — e
+`test/aiuti.test.js` (quattro collaudi) fissa quello che cambiano in mare.
+- **Partenza assistita.** Da ferma la barca ha il vento apparente uguale
+  al vero, e le scotte di partenza fisse (45° e 35°) con 7 m/s erano già
+  troppo cazzate: 1,9 nodi dopo dieci secondi, e con 4 m/s 1,4 nodi dopo
+  trenta. Ora al via le scotte nascono sulla fascia verde del vento
+  apparente di quel momento, e in mare facile la barca esce con metà della
+  velocità che il polare le dà a quell'andatura, come chi spegne il motore
+  fuori dall'imboccatura: 1,8 nodi subito con 4 m/s, 2,7 dopo dieci
+  secondi con 7. In mare vero si parte ancora da fermi.
+- **La barra che tiene la rotta.** La barca è orziera: con la barra dritta
+  e mollata la prua girava di 38° in trenta secondi, e dopo un colpo di
+  barra la barca faceva il giro. Ora, mollata da un terzo di secondo, la
+  barra torna al cavallino e il cavallino si sposta da solo fin dove la
+  prua smette di girare: trenta secondi dopo lo stesso colpo di barra la
+  prua ha girato di 1–4°, contro 107–163° di prima. Non è un autotimoniere — non conosce
+  una rotta, guarda solo quanto gira la prua — e chi tocca la barra
+  comanda. Si spegne dal menù («Barra che tiene la rotta») e da sé con
+  pilota e manovra; è nel registro dei comandi e nello stato del
+  fantasma, che la rigioca com'era.
+- **Strumenti che avvisano prima.** Un arco davanti alla prua arriva dove
+  la prua sarà fra tre secondi, se continua a girare così: si corregge
+  prima che la barca abbia già girato. E una vela oltre la finestra buona
+  — due secondi in stallo, quattro appena troppo cazzata — lo si dice a
+  voce, una volta, con quale scotta lascare; solo a vele a mano.
+
+### Cambiato
+- **`test/rotta.test.js` confronta la barca con sé stessa.** Dava per
+  scontato che all'avvio fosse ferma; con la partenza assistita ha
+  abbrivio. **`test/registro.test.js`** spegne la barra assistita per la
+  prima parte della sua partita (senza, la virata assistita non trovava
+  abbastanza velocità per partire) e la riaccende alla fine, così il
+  registro la vede cambiare e il rigioco la esercita.
 
 Le voci precedenti stanno in [`docs/changelog/2026-12.md`](docs/changelog/2026-12.md).

@@ -46,6 +46,7 @@ const REGISTRA = `
   mapMode = "ionio"; meteoDin = true; newWorld("registro");
   timeScale = 4; tick(80);
   resetBoat();                                       // il registro comincia qui
+  barraAiuto = false;                                // barra libera: la tiene il timoniere (casella del menù)
   const premi = (k, n) => { keys[k] = 1; tick(n); keys[k] = 0; };
   tick(120);
   premi("arrowleft", 40);                            // barra con le frecce
@@ -67,7 +68,8 @@ const REGISTRA = `
   joy.on = true; timoneBarra(0.4); tick(100); joy.on = false;   // il pad del timone
   comando(" ");                                      // barra dritta
   premi(",", 40);                                    // il cavallino
-  tick(200);
+  barraAiuto = true;                                 // e di nuovo la barra che tiene la rotta
+  premi("arrowleft", 20); tick(200);
   const reg = registroCorrente();
   report({ reg: JSON.stringify(reg),
            foto: [boat.x, boat.y, boat.h, boat.vx, boat.vy, boat.trim, boat.jib,
@@ -101,7 +103,7 @@ test("una partita registrata, rigiocata a un altro ritmo, è identica fino all'u
   // ogni controllo toccato dalla partita deve comparire nel registro almeno una volta
   const visti = new Set(reg.eventi.flatMap(e => Object.keys(e.c || {})));
   for (const c of ["rudderCmd", "trim", "jib", "reef", "auto", "pilot", "pilotTgt",
-                   "windBase", "manovra", "barca", "joyOn"])
+                   "windBase", "manovra", "barca", "joyOn", "barraAiuto"])
     assert.ok(visti.has(c), `il registro non ha visto cambiare ${c}`);
   assert.ok(reg.eventi.some(e => "k" in e), "e deve aver visto i tasti tenuti");
   assert.ok(a.reg.length < 60000, `e restare piccolo: ${a.reg.length} byte`);

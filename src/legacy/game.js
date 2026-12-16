@@ -250,6 +250,7 @@ const boat={x:0,y:0,vx:0,vy:0,h:0,
   wM:{opt:0,lo:0,hi:90*D2R,maxT:90*D2R}, wJ:{opt:0,lo:0,hi:80*D2R,maxT:80*D2R},
   heel:0, luff:0, luffJ:0, aoa:0, aoaJ:0, balance:0, beta:0, grounded:0,
   cx:0, cy:0,                                   // la corrente qui, m/s (0 senza meteo vivo)
+  mollata:0, cmdPrec:0,                         // barra che tiene la rotta: da quanto è mollata, e com'era
   wake:[]};
 const game={paused:false,auto:false,zoom:3.4,t:0,started:false,clock:0,next:0,done:null,
             msg:"",msgT:0, pilot:0, pilotTgt:0};
@@ -344,7 +345,9 @@ function resetBoat(){
   boat.h=bh;
   boat.trim=45*D2R;boat.jib=35*D2R;boat.rudder=0;boat.rudderCmd=0;boat.rudderTrim=0;boat.yawRate=0;
   boat.jibFurled=false;boat.jibBack=false;boat.spi=false;boat.reef=0;boat.stuck=0;boat.spPrec=0;boat.sbanda=0;boat.gtime=0;
-  game.pilot=0;boat.wake.length=0;boat.grounded=0;
+  game.pilot=0;boat.wake.length=0;boat.grounded=0;boat.mollata=0;
+  partenzaAssistita();
+  boat.cmdPrec=boat.rudderCmd;
   game.clock=0;game.next=0;game.started=false;game.done=null;
   // la rotta pianificata resta — è un disegno del marinaio, non uno stato
   // della barca — ma riparte dal primo punto, come si riparte dal porto
@@ -389,7 +392,11 @@ function newWorld(seedStr){
 function newGust(anywhere){
   return SIM.nuovaRaffica(rngRaffiche,boat.x,boat.y,windDirBase,assist,anywhere);
 }
-function say(t){game.msg=t;game.msgT=3.2;}
+/* `muto` lo accende il fantasma mentre fa il suo passo: la sua barca
+   gira la stessa fisica, che avvisa di boe e scogli, ma quegli avvisi
+   sono suoi e non devono comparire sullo schermo di chi governa. */
+let muto=false;
+function say(t){ if(muto) return; game.msg=t;game.msgT=3.2;}
 
 /* campo di vento locale: base oscillante + raffiche */
 let shadeDir={x:0,y:1};     // direzione in cui soffia, aggiornata una volta per fotogramma
@@ -640,6 +647,88 @@ function centraBarra(azzera){
   if(game.pilot){game.pilot=0;say("Autotimoniere disinserito — "+(boat.rudderTrim?"barra al cavallino":"barra dritta"));}
   else if(azzera) say("Barra dritta e cavallino azzerato");
   else if(boat.rudderTrim) say("Barra riportata al cavallino — "+barraDesc(boat.rudderTrim));
+}
+
+/* ── la partenza assistita ──
+   Partire era la parte più difficile del gioco, e la meno interessante:
+   da ferma la barca ha il vento apparente uguale al vero, le scotte di
+   partenza fisse (45° e 35°) con sette metri al secondo erano già troppo
+   cazzate, e con poco vento si restava sotto il nodo e mezzo per mezzo
+   minuto anche con le vele giuste. Ora al via le scotte nascono sulla
+   fascia verde del vento apparente di quel momento, e in mare facile la
+   barca esce dal porto con metà della velocità che il polare le dà a
+   quell'andatura — come chi esce a motore e spegne fuori dall'imboccatura.
+   La fisica non cambia: cambia solo da dove parte. */
+function partenzaAssistita(){
+  const w=windAt(boat.x,boat.y);
+  if(assist<1&&w.spd>0.5){
+    const twa=Math.abs(norm(boat.h-w.from))*R2D;
+    const v=polarSpeed(twa,w.spd)*0.5, d=dv(boat.h);
+    boat.vx=d.x*v; boat.vy=d.y*v;
+  }
+  const wv=dv(w.from+Math.PI), Ax=wv.x*w.spd-boat.vx, Ay=wv.y*w.spd-boat.vy;
+  boat.beta=norm(norm(angOf(Ax,Ay)+Math.PI)-boat.h);
+  trimWindows();
+  boat.trim=boat.wM.opt; boat.jib=boat.wJ.opt;
+}
+
+/* ── la barra che tiene la rotta ──
+   Questa barca è orziera, come quasi tutte: con la barra dritta la prua
+   sale verso il vento, e misurata al lasco gira di 12° in dieci secondi e
+   di 38° in trenta. Per andare dritti serve tenere la barra fuori centro,
+   e quel valore — il cavallino — cambia con l'andatura e col vento. Chi
+   non lo sa vede una barca che non tiene la rotta; chi lo sa lo deve
+   ritrovare a ogni raffica.
+
+   Con questa assistenza, quando molli la barra (frecce, rotella, pad) per
+   più di un terzo di secondo, lei torna al cavallino e il cavallino si
+   sposta piano da solo fin dove la barca **smette di girare**. Non è un
+   autotimoniere: non conosce una rotta da tenere, guarda solo la velocità
+   con cui gira la prua, quindi tiene la prua dove l'hai lasciata e una
+   raffica la può ancora spostare di qualche grado. Appena tocchi la barra
+   comandi tu, e il cavallino che ha trovato resta lì. Si spegne con
+   l'autotimoniere, con la manovra assistita e dal menù («Barra che tiene
+   la rotta»); da fermi non fa niente, perché senza abbrivio il timone non
+   governa e il cavallino scapperebbe a una banda. */
+let barraAiuto=true;
+const AIUTO_MOLLA=0.35;     // s di barra mollata prima che intervenga
+const AIUTO_RIENTRO=0.5;    // s: con che calma la barra torna al neutro
+const AIUTO_SMORZA=2.2;     // barra per rad/s di rotazione: frena la prua che gira
+const AIUTO_IMPARA=0.6;     // con che rapidità il cavallino insegue l'orzata
+function barraAiutoPasso(dt){
+  if(!barraAiuto||game.pilot||manovra){ boat.mollata=0; boat.cmdPrec=boat.rudderCmd; return; }
+  const toccata=tasti["arrowleft"]||tasti["a"]||tasti["arrowright"]||tasti["d"]||
+                tasti[","]||tasti["."]||boat.rudderCmd!==boat.cmdPrec||
+                (joy.on&&joy.timone.id!=null);
+  boat.mollata=toccata?0:boat.mollata+dt;
+  if(boat.mollata>=AIUTO_MOLLA&&Math.hypot(boat.vx,boat.vy)>0.4&&!boat.grounded){
+    boat.rudderTrim=clamp(boat.rudderTrim-AIUTO_IMPARA*boat.yawRate*dt,-1,1);
+    const tgt=clamp(boat.rudderTrim-AIUTO_SMORZA*boat.yawRate,-1,1);
+    boat.rudderCmd+=(tgt-boat.rudderCmd)*(1-Math.exp(-dt/AIUTO_RIENTRO));
+  }
+  boat.cmdPrec=boat.rudderCmd;
+}
+
+/* ── la vela in stallo, detta a voce ──
+   Il bordo arancione della vela e la fascia verde dello strumento dicono
+   già tutto, ma bisogna guardarli; e una randa cazzata a ferro, con la
+   barca che rallenta, è proprio il momento in cui si guarda la prua.
+   Se una vela resta oltre la finestra buona — due secondi in stallo
+   pieno, quattro appena troppo cazzata — lo si dice una volta, e lo si
+   ridice solo dopo che è tornata a posto per un po'. Solo a vele a mano:
+   con la regolazione automatica le scotte non sono affar tuo. È un avviso
+   e basta, gira dopo il passo e non tocca niente. */
+let veleMaleT=0, veleBeneT=0, veleDetto=false;
+function avvisoVele(dt){
+  const stallo=boat.stM==="stallo"||(!boat.jibFurled&&!boat.spi&&boat.stJ==="stallo");
+  const male=!game.auto&&!manovra&&(stallo||boat.stM==="cazzata");
+  if(!male){ veleMaleT=0; veleBeneT+=dt; if(veleBeneT>3) veleDetto=false; return; }
+  veleBeneT=0; veleMaleT+=dt;
+  if(veleDetto||veleMaleT<(stallo?2:4)) return;
+  veleDetto=true;
+  const quale=boat.stM==="stallo"||boat.stM==="cazzata"?"Randa":"Fiocco";
+  say(quale+(stallo?" in stallo":" troppo cazzata")+" — lasca"+
+      (quale==="Randa"?" (freccia giù o rotella)":" (E o rotella orizzontale)")+" finché il bordo torna verde");
 }
 
 /* ══════════════════ tratteggi del vento ══════════════════ */
@@ -1416,6 +1505,7 @@ function draw(){
   drawGhost();
   drawWake();
   drawBoat();
+  drawRotazione();
   ctx.restore();
 
   /* La luce del giorno, stesa sopra il mare e sotto gli strumenti. Sta
@@ -1571,6 +1661,7 @@ function drawGhost(){
   ctx.beginPath();ctx.moveTo(tr[0][0],tr[0][1]);
   for(let i=1;i<tr.length;i++)ctx.lineTo(tr[i][0],tr[i][1]);
   ctx.stroke();ctx.setLineDash([]);
+  if(fantasma){ fantasmaDisegna(); return; }    // quello che naviga davvero: vele, sbandamento, scia
   if(!voy.moving)return;
   let a=tr[0],b=tr[tr.length-1];
   for(let i=1;i<tr.length;i++){ if(tr[i][2]>=voy.t){a=tr[i-1];b=tr[i];break;} }
@@ -1582,6 +1673,32 @@ function drawGhost(){
   const L=K.LOA;
   ctx.beginPath();ctx.moveTo(0,-L*0.55);ctx.lineTo(L*0.17,L*0.45);ctx.lineTo(-L*0.17,L*0.45);ctx.closePath();
   ctx.fill();ctx.stroke();ctx.restore();
+}
+/* Dove sta andando la prua: un arco davanti alla barca che arriva dove
+   la prua sarà fra tre secondi, se continua a girare così. La rotazione
+   della prua è la prima cosa che si sbaglia governando — si corregge
+   tardi, poi troppo — e vederla prima che la barca abbia già girato è
+   metà del lavoro. Sotto mezzo grado al secondo non si disegna. */
+const ROT_ANTICIPO=3;
+function drawRotazione(){
+  const r=boat.yawRate;
+  if(!Number.isFinite(r)||Math.abs(r)<0.5*D2R) return;
+  const R=K.LOA*1.05, giro=clamp(r*ROT_ANTICIPO,-70*D2R,70*D2R);
+  const a0=boat.h-Math.PI/2, a1=a0+giro;          // dalla bussola agli angoli del canvas
+  const forte=clamp(Math.abs(r)/(8*D2R),0,1);
+  ctx.save();ctx.translate(boat.x,boat.y);
+  ctx.strokeStyle="rgba(243,234,212,"+(0.35+0.4*forte).toFixed(2)+")";
+  ctx.fillStyle=ctx.strokeStyle;
+  ctx.lineWidth=Math.max(0.35,1.6/game.zoom);ctx.lineCap="round";
+  ctx.beginPath();ctx.arc(0,0,R,a0,a1,giro<0);ctx.stroke();
+  // la punta della freccia, tangente all'arco nel verso in cui gira
+  const ex=Math.cos(a1)*R, ey=Math.sin(a1)*R, s=giro<0?-1:1;
+  const tx=-Math.sin(a1)*s, ty=Math.cos(a1)*s, nx=Math.cos(a1), ny=Math.sin(a1), q=K.LOA*0.16;
+  ctx.beginPath();ctx.moveTo(ex+tx*q,ey+ty*q);
+  ctx.lineTo(ex-tx*q*0.4+nx*q*0.6,ey-ty*q*0.4+ny*q*0.6);
+  ctx.lineTo(ex-tx*q*0.4-nx*q*0.6,ey-ty*q*0.4-ny*q*0.6);
+  ctx.closePath();ctx.fill();
+  ctx.lineCap="butt";ctx.restore();
 }
 function drawWake(){
   if(boat.wake.length<3)return;
@@ -2456,6 +2573,11 @@ document.getElementById("easy").onchange=e=>{
 document.getElementById("wind").oninput=e=>{
   windBase=parseFloat(e.target.value);
   document.getElementById("windv").textContent=windBase.toFixed(1)+" m/s";
+};
+document.getElementById("barraaiuto").onchange=e=>{
+  barraAiuto=e.target.checked;
+  say(barraAiuto?"Barra che tiene la rotta — mollata, torna al cavallino e lo trova da sola"
+                :"Barra libera — resta dove la lasci, il cavallino lo tieni tu");
 };
 document.getElementById("meteo").onchange=e=>{
   meteoDin=e.target.checked;
@@ -3339,7 +3461,9 @@ function decimate(tr,n){
   return out;
 }
 function startVoyage(from){
-  voy={from,t:0,dist:0,track:[],moving:false,ghost:null,delta:null};
+  voy={from,t:0,dist:0,track:[],moving:false,ghost:null,delta:null,
+       parte:true, trav:null};       // parte: la traversata deve ancora prendere l'abbrivio (vedi «il fantasma»)
+  fantasma=null;
   let key=null;
   if(challenge&&challenge.startsWith(from+" → ")) key=challenge;
   else{
@@ -3386,7 +3510,14 @@ function arrive(to){
   const p={from:voy.from,to,t:voy.t,dist:voy.dist,when:Date.now()};
   const b=LOG.best[key];
   if(voy.t>30&&voy.dist>450){
-    if(!b||voy.t<b.t){LOG.best[key]={t:voy.t,dist:voy.dist,when:p.when,track:decimate(voy.track,160)};p.rec=1;}
+    if(!b||voy.t<b.t){
+      LOG.best[key]={t:voy.t,dist:voy.dist,when:p.when,track:decimate(voy.track,160)};
+      // il registro della traversata, se è stato scritto tutto: è lui che
+      // fa del record un fantasma che naviga, invece di una linea da seguire
+      const reg=registroTraversata();
+      if(reg&&JSON.stringify(reg).length<=TRAV_MAX) LOG.best[key].reg=reg;
+      p.rec=1;
+    }
     LOG.passages.unshift(p);
     if(LOG.passages.length>80) LOG.passages.length=80;
     saveLog();
@@ -3743,14 +3874,14 @@ const b64dec=s=>{
   for(let i=0;i<bin.length;i++)by[i]=bin.charCodeAt(i);
   return new TextDecoder().decode(by);
 };
-/* `leggero` butta via le tracce dei fantasmi, che da sole sono il grosso del
+/* `leggero` butta via le tracce dei fantasmi e i loro registri, che da soli sono il grosso del
    giornale: nel codice da incollare a mano contano più i record che la
    linea sulla carta, e un codice di quarantamila caratteri non lo incolla
    nessuno. Nel file, che nessuno legge a occhio, ci sta tutto. */
 function statoSalvabile(leggero){
   const log=leggero
     ? {passages:LOG.passages,polar:LOG.polar,
-       best:Object.fromEntries(Object.entries(LOG.best).map(([k,b])=>{const{track,...r}=b;return [k,r];}))}
+       best:Object.fromEntries(Object.entries(LOG.best).map(([k,b])=>{const{track,reg,...r}=b;return [k,r];}))}
     : LOG;
   const {offerte,offertePorto,offerteSeme,...car}=CARRIERA;
   return {v:SALVA_V,gioco:"vela",quando:Date.now(),barca:barcaId,log,carriera:car};
@@ -3920,6 +4051,9 @@ function riprendiSessione(s){
       .filter(q=>Array.isArray(q)&&q.length>=3&&q.every(v=>Number.isFinite(Number(v))))
       .map(q=>[Number(q[0]),Number(q[1]),Number(q[2])]);
     voy.moving=voy.t>0;
+    // una traversata ripresa a metà non ha la sua partenza in questo
+    // registro: niente fantasma che rigioca, si torna alla linea
+    voy.parte=!voy.moving;
   }else if(world.ports&&world.ports.length) startVoyage(nearestPort(boat.x,boat.y));
 
   const r=s.rotta||{};
@@ -4310,7 +4444,8 @@ function controlli(){
           jibFurled:boat.jibFurled, jibBack:boat.jibBack,
           pilot:game.pilot, pilotTgt:game.pilotTgt, auto:game.auto,
           windBase, windDirBase, assist, meteoDin,
-          manovra:manovra?copia(manovra):null, joyOn:joy.on, joyX:joy.timone.x};
+          manovra:manovra?copia(manovra):null, joyOn:joy.on, joyX:joy.timone.x,
+          barraAiuto, dito:joy.timone.id!=null};
 }
 /* Scrive i controlli presenti in `c`. La barca per prima, perché
    setBarca() rimette a posto terzaroli e fiocco: i valori registrati
@@ -4327,13 +4462,16 @@ function applicaControlli(c){
   if("manovra" in c) manovra=copia(c.manovra);
   if("joyOn" in c) joy.on=c.joyOn;
   if("joyX" in c) joy.timone.x=c.joyX;
+  if("barraAiuto" in c) barraAiuto=c.barraAiuto;
+  // il dito sul pad conta solo come «barra tenuta»: un segnaposto basta
+  if("dito" in c) joy.timone.id=c.dito?"registro":null;
 }
 function fotografia(){
   const b=copia(boat); b.wake=[];                 // la scia è disegno, e pesa
   return {barca:barcaId, boat:b,
           game:{t:game.t,started:game.started,clock:game.clock,next:game.next,done:game.done},
           gusts:copia(gusts), rngR:rngRaffiche.stato(), rngT:rngTratti.stato(),
-          meteoFasi:meteoFasi.slice(), k:SIM.mascheraTasti(keys), c:controlli()};
+          meteoFasi:meteoFasi.slice(), ora0:oraPartenza, k:SIM.mascheraTasti(keys), c:controlli()};
 }
 function registroInizia(){
   if(rigioco) return;                             // il rigioco ha la sua partenza
@@ -4382,6 +4520,7 @@ function rigioca(reg){
   gusts=copia(f.gusts);
   rngRaffiche=SIM.mulberry32(f.rngR); rngTratti=SIM.mulberry32(f.rngT);
   meteoFasi=f.meteoFasi.slice();
+  if(Number.isFinite(f.ora0)) oraPartenza=f.ora0;
   applicaControlli(f.c);
   cam.x=boat.x; cam.y=boat.y;
   registro=null;
@@ -4403,7 +4542,161 @@ function rigiocoPasso(){
 /* Il registro è finito: la barca è di nuovo tua, e da qui si registra. */
 function rigiocoFine(){
   rigioco=null; tasti=keys;
+  if(joy.timone.id==="registro") joy.timone.id=null;     // il dito era del registro, non tuo
   registroInizia();
+}
+
+/* ══════════════════ il fantasma ══════════════════
+   Il fantasma di un record era una linea: la traccia della traversata,
+   centosessanta punti, e un triangolo che ci scivolava sopra interpolando
+   le posizioni. Ora, se il record si porta dietro il suo registro dei
+   comandi, il fantasma è una **seconda barca** che rifà quella traversata
+   passo per passo accanto alla tua: la stessa fisica, con la sua barca, il
+   suo vento, le sue raffiche, le sue scotte. Si vede virare dove aveva
+   virato, sbandare nella raffica che aveva preso, fileggiare quando
+   fileggiava.
+
+   **Come si registra.** Quando la traversata prende l'abbrivio
+   (`traversataPasso`, all'inizio del passo dopo quello in cui `voyUpdate`
+   ha visto la barca muoversi) si scatta una fotografia e si segna a che
+   punto è il registro dei comandi; all'arrivo, se è un record, il pezzo di
+   registro da lì in poi diventa `LOG.best[…].reg` (`registroTraversata`).
+   Una traversata ripresa da una sessione salvata, o più lunga di
+   `TRAV_MAX`, resta senza registro: il fantasma torna la linea di prima.
+
+   **Come gira.** Il fantasma parte nello stesso istante della tua
+   traversata — si confrontano tempi di navigazione, non di attesa in
+   porto — e fa un passo per ogni passo tuo (`fantasmaPasso`). Il passo è
+   lo stesso `simPasso` della barca vera: invece di riscrivere la fisica
+   per due barche, si scambia lo stato che quel passo legge
+   (`statoPrendi`/`statoMetti`), si fa il passo, e si rimette a posto.
+   Lo stato scambiato è quello che la fotografia del registro tiene, più
+   la corrente: la carta del Ionio è la stessa con qualunque parola, ma la
+   corrente e la giornata di vento vengono dal seme, e il fantasma porta i
+   suoi. Su una carta casuale serve invece la stessa parola: con un'altra
+   sono altre isole.
+
+   **La regola che lo tiene onesto:** la barca vera con il fantasma accanto
+   naviga esattamente come senza, bit per bit, e il fantasma rifà il record
+   fino all'ultima cifra. Lo verifica test/fantasma.test.js. Qualcosa di
+   nuovo che `simPasso` legge va aggiunto a `statoPrendi` e `statoMetti`,
+   o il fantasma prende il vento della barca vera — e viceversa.       */
+const TRAV_MAX=150000;           // caratteri di registro per un record: oltre, resta la sola linea
+let fantasma=null;               // {reg, i, p, st, finito} mentre rigioca accanto a te
+
+/* Il registro della traversata in corso, da quando ha preso l'abbrivio:
+   la sua fotografia, i suoi eventi contati dal suo primo passo, e quanti
+   passi copre fin qui — compreso quello in corso, se lo si chiede da
+   dentro un passo, come fa l'arrivo. */
+function registroTraversata(){
+  const t=voy&&voy.trav;
+  if(!t||t.reg!==registro||registro.troncato) return null;
+  const adesso=passiFatti-registro.p0+(dentroPasso?1:0);
+  return {v:REGISTRO_V, gioco:"vela", modo:registro.modo, seme:registro.seme,
+          foto:copia(t.foto),
+          eventi:registro.eventi.slice(t.ev).map(e=>{const r=copia(e); r.p-=t.p; return r;}),
+          n:adesso-t.p};
+}
+function traversataPasso(){
+  if(!voy||!voy.parte||!voy.moving) return;
+  voy.parte=false;
+  // gli eventi di questo passo sono già scritti (registroPasso viene prima)
+  // e già dentro la fotografia: il registro della traversata parte dopo
+  if(registro&&!registro.troncato&&!rigioco)
+    voy.trav={reg:registro, ev:registro.eventi.length, p:passiFatti-registro.p0, foto:fotografia()};
+  fantasmaParte();
+}
+
+/* ── lo stato di una barca ──
+   Tutto quello che `simPasso` legge o scrive e che non è la carta. Si
+   copiano i riferimenti, non i contenuti: le raffiche, il generatore e la
+   scia di ciascuna barca restano oggetti suoi, e lo scambio costa una
+   sessantina di assegnazioni. */
+const GIOCO_SIM=["t","started","clock","next","done","pilot","pilotTgt","auto"];
+const statoNuovo=()=>({boat:{},game:{}});
+function statoPrendi(s){
+  Object.assign(s.boat,boat);
+  for(const k of GIOCO_SIM) s.game[k]=game[k];
+  s.barca=barcaId; s.K=K;
+  s.windBase=windBase; s.windDirBase=windDirBase; s.assist=assist;
+  s.meteoDin=meteoDin; s.meteoFasi=meteoFasi; s.oraPartenza=oraPartenza;
+  s.gusts=gusts; s.rngR=rngRaffiche; s.shadeDir=shadeDir;
+  s.manovra=manovra; s.tasti=tasti; s.joyOn=joy.on; s.joyX=joy.timone.x;
+  s.dito=joy.timone.id; s.barraAiuto=barraAiuto;
+  s.corrente=world.corrente;
+}
+function statoMetti(s){
+  Object.assign(boat,s.boat);
+  for(const k of GIOCO_SIM) game[k]=s.game[k];
+  barcaId=s.barca; K=s.K;
+  windBase=s.windBase; windDirBase=s.windDirBase; assist=s.assist;
+  meteoDin=s.meteoDin; meteoFasi=s.meteoFasi; oraPartenza=s.oraPartenza;
+  gusts=s.gusts; rngRaffiche=s.rngR; shadeDir=s.shadeDir;
+  manovra=s.manovra; tasti=s.tasti; joy.on=s.joyOn; joy.timone.x=s.joyX;
+  joy.timone.id=s.dito; barraAiuto=s.barraAiuto;
+  world.corrente=s.corrente;
+  ventoT=NaN;                    // il vento di fondo tenuto da parte è dell'altra barca
+}
+const reale=statoNuovo();
+function fantasmaDentro(fn){
+  statoPrendi(reale); statoMetti(fantasma.st); muto=true;
+  try{ fn(); }
+  finally{ muto=false; statoPrendi(fantasma.st); statoMetti(reale); }
+}
+
+/* Un registro di traversata che si può rigiocare qui. Arriva dal giornale,
+   che può venire da un file scritto da chiunque: si guarda la forma prima
+   di fidarsi. */
+function registroTravSano(r){
+  if(!r||r.v!==REGISTRO_V||!Array.isArray(r.eventi)||!Number.isFinite(r.n)||r.n<1) return false;
+  const f=r.foto;
+  return !!(f&&f.boat&&f.game&&f.c&&Array.isArray(f.gusts)&&Number.isFinite(f.rngR)&&
+            Array.isArray(f.meteoFasi)&&FLOTTA.barche[f.barca]);
+}
+function fantasmaParte(){
+  fantasma=null;
+  const reg=voy&&voy.ghost&&voy.ghost.reg;
+  if(!registroTravSano(reg)||reg.modo!==mapMode) return;
+  if(mapMode!=="ionio"&&reg.seme!==semeMondo) return;       // un'altra parola è un'altra carta
+  const f=reg.foto, st=statoNuovo();
+  statoPrendi(st);                                          // la forma; i valori sono quelli del record
+  Object.assign(st.boat,copia(f.boat)); st.boat.wake=[];
+  Object.assign(st.game,f.game);
+  st.gusts=copia(f.gusts); st.rngR=SIM.mulberry32(f.rngR);
+  st.meteoFasi=f.meteoFasi.slice();
+  if(Number.isFinite(f.ora0)) st.oraPartenza=f.ora0;
+  st.tasti=SIM.tastiDaMaschera(f.k); st.manovra=null; st.dito=null;
+  st.corrente=reg.seme===semeMondo?world.corrente:buildCorrente(world.islands,world.size,reg.seme);
+  fantasma={reg, i:0, p:0, st, finito:false};
+  try{ fantasmaDentro(()=>applicaControlli(f.c)); }
+  catch(e){ fantasma=null; }
+}
+function fantasmaPasso(dt){
+  const f=fantasma;
+  if(!f||f.finito) return;
+  try{
+    fantasmaDentro(()=>{
+      while(f.i<f.reg.eventi.length&&f.reg.eventi[f.i].p===f.p){
+        const e=f.reg.eventi[f.i++];
+        if(e.c) applicaControlli(e.c);
+        if("k" in e) tasti=SIM.tastiDaMaschera(e.k);
+      }
+      simPasso(dt);
+    });
+  }catch(e){ fantasma=null; return; }
+  if(!Number.isFinite(f.st.boat.x)||!Number.isFinite(f.st.boat.y)){ fantasma=null; return; }
+  if(++f.p>=f.reg.n) f.finito=true;          // arrivato: resta ormeggiato dove il record ha finito
+}
+/* Si disegna con lo stesso drawBoat della barca vera, velato: scafo,
+   sbandamento, vele col colore della loro regolazione, scia. */
+const vistaReale={};
+function fantasmaDisegna(){
+  const st=fantasma.st, Kr=K;
+  Object.assign(vistaReale,boat);
+  Object.assign(boat,st.boat); K=st.K;
+  ctx.save(); ctx.globalAlpha=0.4;
+  try{ drawWake(); drawBoat(); }
+  finally{ ctx.restore(); Object.assign(boat,vistaReale); K=Kr; }
 }
 
 /* ══════════════════ loop ══════════════════ */
@@ -4449,19 +4742,34 @@ if(innerWidth<640||innerHeight<560) toggleMenu();
    fotogramma solo quello che si guarda — tratteggi, tutorial, avvisi. */
 // PASSO_LOGICO, passoAcc e passiFatti sono dichiarati prima del registro dei
 // comandi: il primo newWorld dell'avvio apre già un registro, e li legge
-function passoLogico(dt){
-  registroPasso();           // per primo: quello che il timoniere ha cambiato fra un passo e l'altro
+/* Il passo di una barca: comandi, manovra, autotimoniere, vento, fisica.
+   È quello che gira due volte quando c'è il fantasma, una per barca; tutto
+   quello che legge sta nello stato che `statoPrendi`/`statoMetti`
+   scambiano. Quello che è solo della barca vera — la traversata, la rotta
+   pianificata, il registro — sta fuori, in passoLogico. */
+function simPasso(dt){
   game.t+=dt;
   input(dt);
   manovraUpdate(dt);         // prima dell'autotimoniere: se governa lei, l'altro non c'è
   autopilot(dt);
+  barraAiutoPasso(dt);
   ventoPasso(dt);
   trimWindows();
   physics(dt);
+}
+let dentroPasso=false;
+function passoLogico(dt){
+  dentroPasso=true;
+  registroPasso();           // per primo: quello che il timoniere ha cambiato fra un passo e l'altro
+  traversataPasso();         // la traversata prende l'abbrivio: parte il suo registro, e il fantasma
+  simPasso(dt);
+  avvisoVele(dt);
   voyUpdate(dt);
   pianoUpdate();
+  fantasmaPasso(dt);
   passiFatti++;
   registroFinePasso();
+  dentroPasso=false;
 }
 let last=performance.now();
 function frame(now){

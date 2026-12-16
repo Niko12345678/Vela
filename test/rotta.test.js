@@ -21,13 +21,15 @@ test("un click segna un punto, un click sopra lo toglie", async () => {
   const r = await runInGame(`
     ${MONDO}
     chart.z = 1;
+    const prima = JSON.stringify([boat.x, boat.y, boat.rudderCmd, boat.vx, boat.vy]);
     pianoClick(300, 0); pianoClick(300, -600); pianoClick(-200, -900);
     const segnati = piano.pts.length;
     // ricliccando sul secondo punto lo si toglie: è lo stesso gesto
     const esito = pianoClick(302, -603);
     const dopo = piano.pts.map(p => [p.x, p.y]);
     // la barca non c'entra: segnare una rotta non muove niente a bordo
-    const fermo = boat.x === 0 && boat.y === 0 && boat.rudderCmd === 0 && boat.vx === 0;
+    // (la barca si confronta con sé stessa: al via, in mare facile, ha già un po' di abbrivio)
+    const fermo = JSON.stringify([boat.x, boat.y, boat.rudderCmd, boat.vx, boat.vy]) === prima;
     report({ segnati, esito, dopo, fermo });
   `);
 

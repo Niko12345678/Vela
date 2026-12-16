@@ -75,7 +75,7 @@ Con questo `src/sim/` contiene tutto quello che decide come va la barca e
 dove conviene andare. Quello che resta in `game.js` è stato del gioco
 (`boat`, `game`, `world`, carriera, giornale), interfaccia e disegno.
 
-## 2. Passo fisso, PRNG seminato, registro dei comandi — fatti
+## 2. Passo fisso, PRNG seminato, registro dei comandi, fantasma — fatti
 
 **Il seme.** `hashStr`, `mulberry32` e `flusso(seme, canale)` stanno in
 `src/sim/caso.js`; raffiche e tratteggi pescano da due flussi del seme
@@ -110,13 +110,21 @@ dà in JSON, `rigioca(reg)` lo rifà; `test/registro.test.js` registra una
 partita che passa da tutte le strade di comando e la rigioca identica a un
 altro ritmo, con la tastiera vera che prova a interferire.
 
-**Quello che manca è tutto sopra:** dove tenere i registri (il giornale di
-bordo è il posto naturale: il miglior tempo di una traversata potrebbe
-portarsi dietro il suo registro), come guardarli, e il fantasma — una
-seconda barca che rigioca un registro accanto a quella vera, invece
-dell'interpolazione di posizioni di oggi. Per il fantasma serve che la
-simulazione sappia far girare **due** barche: oggi `physics()` scrive su
-`boat`, che è una sola.
+**Il fantasma.** Il record di una traversata si porta dietro il registro
+dei comandi da quando la barca ha preso l'abbrivio fino all'arrivo
+(`LOG.best[…].reg`), e sfidandolo una seconda barca lo rigioca accanto a
+quella vera con lo stesso `simPasso`, scambiando lo stato che il passo
+legge (sezione «il fantasma» di `game.js`). Non è la simulazione a due
+barche pulita — `physics()` scrive ancora su `boat`, e lo scambio è il
+ponte — ma ha i suoi due collaudi in `test/fantasma.test.js`: la barca
+vera identica con e senza fantasma, il fantasma identico al record.
+Restano senza registro, e col fantasma-linea di prima, i record vecchi,
+quelli di una traversata ripresa da una sessione salvata e quelli arrivati
+da un codice leggero, che i registri li butta via come le tracce.
+
+**Quello che manca:** guardare un registro per conto suo (rivedere una
+traversata, non solo sfidarla), e togliere lo scambio quando il passo di
+una barca prenderà la barca come argomento, come fa già `SIM.passo`.
 
 ## 3. HUD in DOM
 
