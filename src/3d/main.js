@@ -59,6 +59,8 @@ function montaBarca(){
   B = creaBarca(barcaId);
   scene.add(B.barca);
   B.testa.add(camTimone);
+  camTimone.fov = B.R.M.campo; camTimone.updateProjectionMatrix();
+  sguardo.yaw = 0; sguardo.pitch = B.R.M.guarda;
 }
 const camFuori = new THREE.PerspectiveCamera(55, 1, 0.5, NEBBIA_LONTANO * 1.2);
 let vista = "timone";
@@ -93,7 +95,7 @@ addEventListener("keydown", e => {
   if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
   giu.add(e.code);
   if (e.repeat) return;
-  if (e.code === "KeyV"){ vista = vista === "timone" ? "fuori" : "timone"; sguardo.yaw = 0; sguardo.pitch = 0; }
+  if (e.code === "KeyV"){ vista = vista === "timone" ? "fuori" : "timone"; sguardo.yaw = 0; sguardo.pitch = vista === "timone" ? B.R.M.guarda : 0; }
   if (e.code === "KeyT"){ P.auto = !P.auto; avviso(P.auto ? "Vele automatiche" : "Vele a mano"); }
   if (e.code === "KeyX"){ P.b.reef = (P.b.reef + 1) % P.k.REEF.length;
     avviso(P.b.reef ? P.b.reef + (P.b.reef > 1 ? " mani" : " mano") + " di terzaroli" : "Tutta randa"); }
@@ -115,7 +117,7 @@ renderer.domElement.addEventListener("pointermove", e => {
   trascina = { x: e.clientX, y: e.clientY };
 });
 renderer.domElement.addEventListener("pointerup", () => trascina = null);
-renderer.domElement.addEventListener("dblclick", () => { sguardo.yaw = 0; sguardo.pitch = 0; });
+renderer.domElement.addEventListener("dblclick", () => { sguardo.yaw = 0; sguardo.pitch = vista === "timone" ? B.R.M.guarda : 0; });
 renderer.domElement.addEventListener("wheel", e => {
   if (vista === "fuori") sguardo.dist = Math.max(14, Math.min(160, sguardo.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
 }, { passive: true });
@@ -251,7 +253,7 @@ function fotogramma(ora){
   const cam = aggiornaCamera();
   const pc = cam.getWorldPosition(new THREE.Vector3());
   cielo.position.copy(pc);
-  aggiornaMare(mare, P, pc, tVis, ventoQui(P));
+  aggiornaMare(mare, P, pc, tVis);
   renderer.render(scene, cam);
   strumenti();
   if (++minimappa.n % 6 === 0) disegnaMinimappa();
