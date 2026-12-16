@@ -250,6 +250,7 @@ const boat={x:0,y:0,vx:0,vy:0,h:0,
   wM:{opt:0,lo:0,hi:90*D2R,maxT:90*D2R}, wJ:{opt:0,lo:0,hi:80*D2R,maxT:80*D2R},
   heel:0, luff:0, luffJ:0, aoa:0, aoaJ:0, balance:0, beta:0, grounded:0,
   cx:0, cy:0,                                   // la corrente qui, m/s (0 senza meteo vivo)
+  mollata:0, cmdPrec:0,                         // barra che tiene la rotta: da quanto è mollata, e com'era
   wake:[]};
 const game={paused:false,auto:false,zoom:3.4,t:0,started:false,clock:0,next:0,done:null,
             msg:"",msgT:0, pilot:0, pilotTgt:0};
@@ -344,7 +345,9 @@ function resetBoat(){
   boat.h=bh;
   boat.trim=45*D2R;boat.jib=35*D2R;boat.rudder=0;boat.rudderCmd=0;boat.rudderTrim=0;boat.yawRate=0;
   boat.jibFurled=false;boat.jibBack=false;boat.spi=false;boat.reef=0;boat.stuck=0;boat.spPrec=0;boat.sbanda=0;boat.gtime=0;
-  game.pilot=0;boat.wake.length=0;boat.grounded=0;
+  game.pilot=0;boat.wake.length=0;boat.grounded=0;boat.mollata=0;
+  partenzaAssistita();
+  boat.cmdPrec=boat.rudderCmd;
   game.clock=0;game.next=0;game.started=false;game.done=null;
   // la rotta pianificata resta — è un disegno del marinaio, non uno stato
   // della barca — ma riparte dal primo punto, come si riparte dal porto
@@ -644,6 +647,88 @@ function centraBarra(azzera){
   if(game.pilot){game.pilot=0;say("Autotimoniere disinserito — "+(boat.rudderTrim?"barra al cavallino":"barra dritta"));}
   else if(azzera) say("Barra dritta e cavallino azzerato");
   else if(boat.rudderTrim) say("Barra riportata al cavallino — "+barraDesc(boat.rudderTrim));
+}
+
+/* ── la partenza assistita ──
+   Partire era la parte più difficile del gioco, e la meno interessante:
+   da ferma la barca ha il vento apparente uguale al vero, le scotte di
+   partenza fisse (45° e 35°) con sette metri al secondo erano già troppo
+   cazzate, e con poco vento si restava sotto il nodo e mezzo per mezzo
+   minuto anche con le vele giuste. Ora al via le scotte nascono sulla
+   fascia verde del vento apparente di quel momento, e in mare facile la
+   barca esce dal porto con metà della velocità che il polare le dà a
+   quell'andatura — come chi esce a motore e spegne fuori dall'imboccatura.
+   La fisica non cambia: cambia solo da dove parte. */
+function partenzaAssistita(){
+  const w=windAt(boat.x,boat.y);
+  if(assist<1&&w.spd>0.5){
+    const twa=Math.abs(norm(boat.h-w.from))*R2D;
+    const v=polarSpeed(twa,w.spd)*0.5, d=dv(boat.h);
+    boat.vx=d.x*v; boat.vy=d.y*v;
+  }
+  const wv=dv(w.from+Math.PI), Ax=wv.x*w.spd-boat.vx, Ay=wv.y*w.spd-boat.vy;
+  boat.beta=norm(norm(angOf(Ax,Ay)+Math.PI)-boat.h);
+  trimWindows();
+  boat.trim=boat.wM.opt; boat.jib=boat.wJ.opt;
+}
+
+/* ── la barra che tiene la rotta ──
+   Questa barca è orziera, come quasi tutte: con la barra dritta la prua
+   sale verso il vento, e misurata al lasco gira di 12° in dieci secondi e
+   di 38° in trenta. Per andare dritti serve tenere la barra fuori centro,
+   e quel valore — il cavallino — cambia con l'andatura e col vento. Chi
+   non lo sa vede una barca che non tiene la rotta; chi lo sa lo deve
+   ritrovare a ogni raffica.
+
+   Con questa assistenza, quando molli la barra (frecce, rotella, pad) per
+   più di un terzo di secondo, lei torna al cavallino e il cavallino si
+   sposta piano da solo fin dove la barca **smette di girare**. Non è un
+   autotimoniere: non conosce una rotta da tenere, guarda solo la velocità
+   con cui gira la prua, quindi tiene la prua dove l'hai lasciata e una
+   raffica la può ancora spostare di qualche grado. Appena tocchi la barra
+   comandi tu, e il cavallino che ha trovato resta lì. Si spegne con
+   l'autotimoniere, con la manovra assistita e dal menù («Barra che tiene
+   la rotta»); da fermi non fa niente, perché senza abbrivio il timone non
+   governa e il cavallino scapperebbe a una banda. */
+let barraAiuto=true;
+const AIUTO_MOLLA=0.35;     // s di barra mollata prima che intervenga
+const AIUTO_RIENTRO=0.5;    // s: con che calma la barra torna al neutro
+const AIUTO_SMORZA=2.2;     // barra per rad/s di rotazione: frena la prua che gira
+const AIUTO_IMPARA=0.6;     // con che rapidità il cavallino insegue l'orzata
+function barraAiutoPasso(dt){
+  if(!barraAiuto||game.pilot||manovra){ boat.mollata=0; boat.cmdPrec=boat.rudderCmd; return; }
+  const toccata=tasti["arrowleft"]||tasti["a"]||tasti["arrowright"]||tasti["d"]||
+                tasti[","]||tasti["."]||boat.rudderCmd!==boat.cmdPrec||
+                (joy.on&&joy.timone.id!=null);
+  boat.mollata=toccata?0:boat.mollata+dt;
+  if(boat.mollata>=AIUTO_MOLLA&&Math.hypot(boat.vx,boat.vy)>0.4&&!boat.grounded){
+    boat.rudderTrim=clamp(boat.rudderTrim-AIUTO_IMPARA*boat.yawRate*dt,-1,1);
+    const tgt=clamp(boat.rudderTrim-AIUTO_SMORZA*boat.yawRate,-1,1);
+    boat.rudderCmd+=(tgt-boat.rudderCmd)*(1-Math.exp(-dt/AIUTO_RIENTRO));
+  }
+  boat.cmdPrec=boat.rudderCmd;
+}
+
+/* ── la vela in stallo, detta a voce ──
+   Il bordo arancione della vela e la fascia verde dello strumento dicono
+   già tutto, ma bisogna guardarli; e una randa cazzata a ferro, con la
+   barca che rallenta, è proprio il momento in cui si guarda la prua.
+   Se una vela resta oltre la finestra buona — due secondi in stallo
+   pieno, quattro appena troppo cazzata — lo si dice una volta, e lo si
+   ridice solo dopo che è tornata a posto per un po'. Solo a vele a mano:
+   con la regolazione automatica le scotte non sono affar tuo. È un avviso
+   e basta, gira dopo il passo e non tocca niente. */
+let veleMaleT=0, veleBeneT=0, veleDetto=false;
+function avvisoVele(dt){
+  const stallo=boat.stM==="stallo"||(!boat.jibFurled&&!boat.spi&&boat.stJ==="stallo");
+  const male=!game.auto&&!manovra&&(stallo||boat.stM==="cazzata");
+  if(!male){ veleMaleT=0; veleBeneT+=dt; if(veleBeneT>3) veleDetto=false; return; }
+  veleBeneT=0; veleMaleT+=dt;
+  if(veleDetto||veleMaleT<(stallo?2:4)) return;
+  veleDetto=true;
+  const quale=boat.stM==="stallo"||boat.stM==="cazzata"?"Randa":"Fiocco";
+  say(quale+(stallo?" in stallo":" troppo cazzata")+" — lasca"+
+      (quale==="Randa"?" (freccia giù o rotella)":" (E o rotella orizzontale)")+" finché il bordo torna verde");
 }
 
 /* ══════════════════ tratteggi del vento ══════════════════ */
@@ -1420,6 +1505,7 @@ function draw(){
   drawGhost();
   drawWake();
   drawBoat();
+  drawRotazione();
   ctx.restore();
 
   /* La luce del giorno, stesa sopra il mare e sotto gli strumenti. Sta
@@ -1587,6 +1673,32 @@ function drawGhost(){
   const L=K.LOA;
   ctx.beginPath();ctx.moveTo(0,-L*0.55);ctx.lineTo(L*0.17,L*0.45);ctx.lineTo(-L*0.17,L*0.45);ctx.closePath();
   ctx.fill();ctx.stroke();ctx.restore();
+}
+/* Dove sta andando la prua: un arco davanti alla barca che arriva dove
+   la prua sarà fra tre secondi, se continua a girare così. La rotazione
+   della prua è la prima cosa che si sbaglia governando — si corregge
+   tardi, poi troppo — e vederla prima che la barca abbia già girato è
+   metà del lavoro. Sotto mezzo grado al secondo non si disegna. */
+const ROT_ANTICIPO=3;
+function drawRotazione(){
+  const r=boat.yawRate;
+  if(!Number.isFinite(r)||Math.abs(r)<0.5*D2R) return;
+  const R=K.LOA*1.05, giro=clamp(r*ROT_ANTICIPO,-70*D2R,70*D2R);
+  const a0=boat.h-Math.PI/2, a1=a0+giro;          // dalla bussola agli angoli del canvas
+  const forte=clamp(Math.abs(r)/(8*D2R),0,1);
+  ctx.save();ctx.translate(boat.x,boat.y);
+  ctx.strokeStyle="rgba(243,234,212,"+(0.35+0.4*forte).toFixed(2)+")";
+  ctx.fillStyle=ctx.strokeStyle;
+  ctx.lineWidth=Math.max(0.35,1.6/game.zoom);ctx.lineCap="round";
+  ctx.beginPath();ctx.arc(0,0,R,a0,a1,giro<0);ctx.stroke();
+  // la punta della freccia, tangente all'arco nel verso in cui gira
+  const ex=Math.cos(a1)*R, ey=Math.sin(a1)*R, s=giro<0?-1:1;
+  const tx=-Math.sin(a1)*s, ty=Math.cos(a1)*s, nx=Math.cos(a1), ny=Math.sin(a1), q=K.LOA*0.16;
+  ctx.beginPath();ctx.moveTo(ex+tx*q,ey+ty*q);
+  ctx.lineTo(ex-tx*q*0.4+nx*q*0.6,ey-ty*q*0.4+ny*q*0.6);
+  ctx.lineTo(ex-tx*q*0.4-nx*q*0.6,ey-ty*q*0.4-ny*q*0.6);
+  ctx.closePath();ctx.fill();
+  ctx.lineCap="butt";ctx.restore();
 }
 function drawWake(){
   if(boat.wake.length<3)return;
@@ -2461,6 +2573,11 @@ document.getElementById("easy").onchange=e=>{
 document.getElementById("wind").oninput=e=>{
   windBase=parseFloat(e.target.value);
   document.getElementById("windv").textContent=windBase.toFixed(1)+" m/s";
+};
+document.getElementById("barraaiuto").onchange=e=>{
+  barraAiuto=e.target.checked;
+  say(barraAiuto?"Barra che tiene la rotta — mollata, torna al cavallino e lo trova da sola"
+                :"Barra libera — resta dove la lasci, il cavallino lo tieni tu");
 };
 document.getElementById("meteo").onchange=e=>{
   meteoDin=e.target.checked;
@@ -4327,7 +4444,8 @@ function controlli(){
           jibFurled:boat.jibFurled, jibBack:boat.jibBack,
           pilot:game.pilot, pilotTgt:game.pilotTgt, auto:game.auto,
           windBase, windDirBase, assist, meteoDin,
-          manovra:manovra?copia(manovra):null, joyOn:joy.on, joyX:joy.timone.x};
+          manovra:manovra?copia(manovra):null, joyOn:joy.on, joyX:joy.timone.x,
+          barraAiuto, dito:joy.timone.id!=null};
 }
 /* Scrive i controlli presenti in `c`. La barca per prima, perché
    setBarca() rimette a posto terzaroli e fiocco: i valori registrati
@@ -4344,6 +4462,9 @@ function applicaControlli(c){
   if("manovra" in c) manovra=copia(c.manovra);
   if("joyOn" in c) joy.on=c.joyOn;
   if("joyX" in c) joy.timone.x=c.joyX;
+  if("barraAiuto" in c) barraAiuto=c.barraAiuto;
+  // il dito sul pad conta solo come «barra tenuta»: un segnaposto basta
+  if("dito" in c) joy.timone.id=c.dito?"registro":null;
 }
 function fotografia(){
   const b=copia(boat); b.wake=[];                 // la scia è disegno, e pesa
@@ -4421,6 +4542,7 @@ function rigiocoPasso(){
 /* Il registro è finito: la barca è di nuovo tua, e da qui si registra. */
 function rigiocoFine(){
   rigioco=null; tasti=keys;
+  if(joy.timone.id==="registro") joy.timone.id=null;     // il dito era del registro, non tuo
   registroInizia();
 }
 
@@ -4500,6 +4622,7 @@ function statoPrendi(s){
   s.meteoDin=meteoDin; s.meteoFasi=meteoFasi; s.oraPartenza=oraPartenza;
   s.gusts=gusts; s.rngR=rngRaffiche; s.shadeDir=shadeDir;
   s.manovra=manovra; s.tasti=tasti; s.joyOn=joy.on; s.joyX=joy.timone.x;
+  s.dito=joy.timone.id; s.barraAiuto=barraAiuto;
   s.corrente=world.corrente;
 }
 function statoMetti(s){
@@ -4510,6 +4633,7 @@ function statoMetti(s){
   meteoDin=s.meteoDin; meteoFasi=s.meteoFasi; oraPartenza=s.oraPartenza;
   gusts=s.gusts; rngRaffiche=s.rngR; shadeDir=s.shadeDir;
   manovra=s.manovra; tasti=s.tasti; joy.on=s.joyOn; joy.timone.x=s.joyX;
+  joy.timone.id=s.dito; barraAiuto=s.barraAiuto;
   world.corrente=s.corrente;
   ventoT=NaN;                    // il vento di fondo tenuto da parte è dell'altra barca
 }
@@ -4541,7 +4665,7 @@ function fantasmaParte(){
   st.gusts=copia(f.gusts); st.rngR=SIM.mulberry32(f.rngR);
   st.meteoFasi=f.meteoFasi.slice();
   if(Number.isFinite(f.ora0)) st.oraPartenza=f.ora0;
-  st.tasti=SIM.tastiDaMaschera(f.k); st.manovra=null;
+  st.tasti=SIM.tastiDaMaschera(f.k); st.manovra=null; st.dito=null;
   st.corrente=reg.seme===semeMondo?world.corrente:buildCorrente(world.islands,world.size,reg.seme);
   fantasma={reg, i:0, p:0, st, finito:false};
   try{ fantasmaDentro(()=>applicaControlli(f.c)); }
@@ -4628,6 +4752,7 @@ function simPasso(dt){
   input(dt);
   manovraUpdate(dt);         // prima dell'autotimoniere: se governa lei, l'altro non c'è
   autopilot(dt);
+  barraAiutoPasso(dt);
   ventoPasso(dt);
   trimWindows();
   physics(dt);
@@ -4638,6 +4763,7 @@ function passoLogico(dt){
   registroPasso();           // per primo: quello che il timoniere ha cambiato fra un passo e l'altro
   traversataPasso();         // la traversata prende l'abbrivio: parte il suo registro, e il fantasma
   simPasso(dt);
+  avvisoVele(dt);
   voyUpdate(dt);
   pianoUpdate();
   fantasmaPasso(dt);

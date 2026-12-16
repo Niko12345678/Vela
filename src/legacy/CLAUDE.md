@@ -10,7 +10,7 @@ nautica → giornale di bordo → carriera → salvataggio portatile → ripresa
 della sessione → interfaccia della carriera → tutorial → registro dei
 comandi → fantasma → ciclo.
 
-Otto cose da sapere prima di toccarlo:
+Nove cose da sapere prima di toccarlo:
 
 - **Il tempo avanza a passi fissi.** `frame(now)`, in fondo al file,
   ritaglia il `dt` vero in `[0, 0.05]` (il commento sul negativo è la
@@ -43,6 +43,13 @@ Otto cose da sapere prima di toccarlo:
   entra nelle vele dell'altra; `test/fantasma.test.js` pretende che la
   barca vera navighi identica con e senza fantasma, e che il fantasma
   rifaccia il record fino all'ultima cifra.
+- **La barra non resta più dove la lasci**, di serie: con la «barra che
+  tiene la rotta» (`barraAiuto`, `barraAiutoPasso` dentro `simPasso`),
+  mollata da un terzo di secondo torna al cavallino e sposta il cavallino
+  fin dove la prua smette di girare. Un collaudo che governa a passi col
+  pilota spento e vuole la barra ferma dove l'ha messa deve dire
+  `barraAiuto = false`. La golden test non se ne accorge: chiama
+  `physics` e `autopilot`, non `simPasso`.
 - **Il ciclo si ferma da solo** quando c'è un pannello aperto (aiuto,
   carta, giornale, conferma) o `game.paused`.
 - **`windAt(x,y)`** è chiamata centinaia di migliaia di volte per
