@@ -72,6 +72,11 @@ export function creaMare(sole, profondo, cielo){
       uniform vec3 uSole, uProf, uCielo, uCam;
       varying vec3 vW; varying float vRaf;
       #include <fog_pars_fragment>
+      float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+      float rumore(vec2 x){
+        vec2 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
+      }
       vec2 ruota(vec2 d, float a){ float c = cos(a), s = sin(a); return vec2(c*d.x - s*d.y, s*d.x + c*d.y); }
       vec2 onda(vec2 p, vec2 d, float k, float a, float dist){
         float att = clamp(1. - dist * k * 0.006, 0., 1.);   // le onde corte si spengono prima: niente sfarfallio
@@ -83,7 +88,14 @@ export function creaMare(sole, profondo, cielo){
         vec2 p = vW.xz;
         float dist = length(uCam - vW);
         float raf = vRaf;
-        float A = (0.25 + 0.05 * uForza) * (1. + raf * 1.6);
+        /* Riferimenti fermi sull'acqua. Onde fatte solo di sinusoidi sono
+           uguali dappertutto, e allora non si vede se è la barca che va o
+           l'acqua che scorre. Due cose ancorate al mare danno la misura:
+           chiazze di mare più o meno mosso (rumore fisso, ~40 m) e le
+           creste di schiuma, che stanno ferme o quasi (vanno alla deriva
+           a un decimo del vento) mentre la barca ci passa accanto. */
+        float mosso = 0.55 + 0.9 * rumore(p * 0.025);
+        float A = (0.25 + 0.05 * uForza) * (1. + raf * 1.6) * mosso;
         // tutte le onde vanno col vento, al più 20° di lato: prima ce
         // n'erano a 70° e oltre, e l'acqua sembrava andare in tutte le
         // direzioni insieme
@@ -94,7 +106,21 @@ export function creaMare(sole, profondo, cielo){
         vec3 n = normalize(vec3(-gr.x, 1., -gr.y));
         vec3 v = normalize(uCam - vW);
         float fr = 0.02 + 0.98 * pow(1. - max(dot(n, v), 0.), 5.);
-        vec3 c = mix(uProf * (1. - 0.3 * raf), uCielo, fr);
+        vec3 c = mix(uProf * (1. - 0.3 * raf) * (1.08 - 0.16 * mosso), uCielo, fr);
+        // creste: celle di 7 × 4 m allineate al vento, in ognuna al più
+        // una macchia bianca allungata di traverso, che nasce e svanisce.
+        // Più vento, più creste; nelle raffiche di più.
+        vec2 tr = vec2(-uVento.y, uVento.x);
+        vec2 q = vec2(dot(p, uVento) - uT * uForza * 0.1, dot(p, tr)) / vec2(7., 4.);
+        vec2 cel = floor(q), f = fract(q) - 0.5;
+        float h = hash(cel);
+        float dens = clamp((uForza - 2.5) / 9., 0.04, 0.55) * (1. + raf * 1.5) * mosso;
+        vec2 o = vec2(hash(cel + 3.1), hash(cel + 7.7)) - 0.5;
+        float d = length((f - o * 0.5) * vec2(2.6, 1.));
+        float vita = sin(3.1416 * fract(h * 13. + uT * (0.08 + 0.1 * h)));
+        float schiuma = step(h, dens) * smoothstep(0.17, 0.03, d + 0.09 * rumore(p * 1.7)) * vita
+                      * clamp(1. - dist / 450., 0., 1.);
+        c = mix(c, vec3(0.93, 0.95, 0.96), schiuma * 0.85);
         vec3 r = reflect(-v, n);
         c += vec3(1., .95, .85) * pow(max(dot(r, uSole), 0.), 220.) * 1.6;
         gl_FragColor = vec4(c, 1.);
@@ -199,3 +225,68 @@ export function aggiornaBoe(boe, P, t){
     b.position.y = Math.sin(t * 1.3 + i) * 0.25;
   });
 }
+
+/* ─ scia: una striscia di schiuma che parte dalla poppa e resta dove la
+   barca è passata. È il riferimento più chiaro che ci sia del proprio
+   moto sull'acqua: si allarga, sbiadisce e si apre a V come quella del
+   2D. I punti si prendono ogni metro e mezzo, al più 80. */
+const SCIA_N = 80;
+export function creaScia(){
+  const pos = new Float32Array(SCIA_N * 2 * 3), alfa = new Float32Array(SCIA_N * 2);
+  const lato = new Float32Array(SCIA_N * 2);
+  for (let i = 0; i < SCIA_N; i++){ lato[2 * i] = -1; lato[2 * i + 1] = 1; }
+  const idx = [];
+  for (let i = 0; i < SCIA_N - 1; i++){ const a = 2 * i; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("alfa", new THREE.BufferAttribute(alfa, 1));
+  g.setAttribute("lato", new THREE.BufferAttribute(lato, 1));
+  g.setIndex(idx);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]),
+    vertexShader: `attribute float alfa, lato; varying float vA, vL; varying vec2 vP;
+      #include <fog_pars_vertex>
+      void main(){ vA = alfa; vL = lato; vP = position.xz; vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `varying float vA, vL; varying vec2 vP;
+      #include <fog_pars_fragment>
+      float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+      void main(){
+        // schiuma ai bordi (le due onde della V) e rada al centro, rotta a chiazze
+        float bordo = 0.3 + 0.7 * pow(abs(vL), 3.);
+        float rotta = 0.55 + 0.45 * hash(floor(vP * 1.3));
+        gl_FragColor = vec4(0.94, 0.96, 0.97, vA * bordo * rotta);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`
+  });
+  const m = new THREE.Mesh(g, mat);
+  m.frustumCulled = false; m.renderOrder = 1;
+  m.userData.punti = [];
+  return m;
+}
+export function aggiornaScia(scia, P, lung, baglio){
+  const b = P.b, pt = scia.userData.punti;
+  const sp = Math.hypot(b.vx, b.vy);
+  const fx = Math.sin(b.h), fy = -Math.cos(b.h);
+  const x = b.x - fx * lung * 0.5, y = b.y - fy * lung * 0.5;   // lo specchio di poppa
+  if (sp > 0.2 && (!pt.length || Math.hypot(x - pt[0].x, y - pt[0].y) > 1.5))
+    pt.unshift({ x, y, s: Math.min(1, sp / 3) });
+  if (pt.length > SCIA_N) pt.length = SCIA_N;
+  const pos = scia.geometry.attributes.position, al = scia.geometry.attributes.alfa;
+  for (let i = 0; i < SCIA_N; i++){
+    const a = pt[Math.min(i, pt.length - 1)] || { x, y, s: 0 };
+    const q = pt[Math.min(i + 1, pt.length - 1)] || a;
+    let dx = a.x - q.x, dy = a.y - q.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const t = i / SCIA_N, w = baglio * 0.45 + i * 0.09;          // si apre man mano
+    const vis = i < pt.length - 1 ? 0.6 * a.s * (1 - t) ** 1.5 : 0;
+    pos.setXYZ(2 * i, a.x - dy * w, 0.04, a.y + dx * w);
+    pos.setXYZ(2 * i + 1, a.x + dy * w, 0.04, a.y - dx * w);
+    al.setX(2 * i, vis); al.setX(2 * i + 1, vis);
+  }
+  pos.needsUpdate = al.needsUpdate = true;
+}
+export function azzeraScia(scia){ scia.userData.punti.length = 0; }

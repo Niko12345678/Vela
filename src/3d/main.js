@@ -9,7 +9,8 @@ import ionio from "../data/ionian.json" with { type: "json" };
 import sporadi from "../data/sporadi.json" with { type: "json" };
 import { FLOTTA3D } from "./flotta3d.js";
 import { nuovaPartita, avanza, ventoQui, apparente } from "./partita.js";
-import { creaCielo, creaMare, aggiornaMare, creaIsole, creaBoe, aggiornaBoe, NEBBIA_LONTANO } from "./scena.js";
+import { creaCielo, creaMare, aggiornaMare, creaIsole, creaBoe, aggiornaBoe, creaScia, aggiornaScia, azzeraScia,
+         NEBBIA_LONTANO } from "./scena.js";
 import { creaBarca, aggiornaBarca, sbandaGradi } from "./barca.js";
 
 const CARTE = { ionio, sporadi };
@@ -43,6 +44,8 @@ const cielo = creaCielo(SOLE, C_ORIZZ, C_ZEN);
 scene.add(cielo);
 const mare = creaMare(SOLE, new THREE.Color("#0d3d55"), new THREE.Color("#9fc2d6"));
 scene.add(mare);
+const scia = creaScia();
+scene.add(scia);
 scene.add(new THREE.HemisphereLight("#dbe8f2", "#3d5a44", 1.4));
 const luce = new THREE.DirectionalLight("#fff4e0", 2.2);
 luce.position.copy(SOLE).multiplyScalar(1000);
@@ -69,6 +72,7 @@ function caricaCarta(id){
   P.auto = vecchio ? vecchio.auto : false;
   for (const g of [isole, boe]) if (g){ scene.remove(g); g.traverse(o => o.geometry && o.geometry.dispose()); }
   isole = creaIsole(P.world); scene.add(isole);
+  azzeraScia(scia);
   boe = creaBoe(P.world); scene.add(boe);
   minimappa.carta = null;
 }
@@ -243,6 +247,7 @@ function fotogramma(ora){
   tVis += dt;
   aggiornaBarca(B, P, tVis);
   aggiornaBoe(boe, P, tVis);
+  aggiornaScia(scia, P, B.R.M.lung, B.R.M.baglio);
   const cam = aggiornaCamera();
   const pc = cam.getWorldPosition(new THREE.Vector3());
   cielo.position.copy(pc);
