@@ -29,7 +29,7 @@ test("un flusso per canale: stesso seme, stessi numeri; altro canale, altri", ()
   assert.deepEqual(pesca("mantova", "raffiche"), pesca("mantova", "raffiche"));
   assert.notDeepEqual(pesca("mantova", "raffiche"), pesca("mantova", "tratteggi"));
   assert.notDeepEqual(pesca("mantova", "raffiche"), pesca("verona", "raffiche"));
-  // la forma è quella che meteo e marea usavano già: "seme|canale"
+  // la forma è quella che il meteo usava già: "seme|canale"
   assert.deepEqual(pesca("x", "meteo"),
     (() => { const r = SIM.mulberry32(SIM.hashStr("x|meteo")); return [r(), r(), r(), r()]; })());
 });

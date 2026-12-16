@@ -1,7 +1,7 @@
 /* Il caso, ma ripetibile: un generatore con seme al posto di Math.random.
 
    Tutto quello che nel gioco sembra casuale — la forma di un arcipelago, la
-   giornata di vento, la marea, le raffiche, gli incarichi di un porto —
+   giornata di vento, le raffiche, gli incarichi di un porto —
    viene da qui, da una parola. La stessa parola rifà la stessa cosa: è
    quello che permette a un collaudo di verificarla, e un giorno a un
    replay di essere seme più comandi invece di una registrazione.
@@ -38,7 +38,7 @@ export function mulberry32(a){
    Il `canale` tiene separati gli usi: se le raffiche e i tratteggi
    pescassero dallo stesso flusso, allargare la finestra del browser —
    che fa nascere più tratteggi — cambierebbe le raffiche, cioè il vento.
-   È la stessa forma che usavano già meteo e marea ("seme|meteo"). */
+   È la stessa forma che usava già il meteo ("seme|meteo"). */
 export function flusso(seme, canale){
   return mulberry32(hashStr(String(seme) + "|" + canale));
 }

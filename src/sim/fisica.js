@@ -1,4 +1,4 @@
-/* Un passo di fisica della barca: vele, scafo, timone, corrente, fondo.
+/* Un passo di fisica della barca: vele, scafo, timone, fondo.
 
    È il corpo di `physics()` di src/legacy/game.js, spostato qui riga per
    riga: stessa aritmetica, stesso ordine, perché la golden test e
@@ -9,7 +9,6 @@
    arriva in `ing`:
 
      vento        {from, spd} già campionato dove sta la barca
-     corrente     {x, y} in m/s, già campionata lì
      fondo        (x, y) → profondità (negativa in mare), per l'incaglio
      versoMare    (x, y) → versore verso l'acqua libera
      raggio       oltre questa distanza dal centro si è fuori carta
@@ -18,8 +17,8 @@
      avvisa       (testo) → mostra un avviso a chi governa
      puoAvvisare  () → vero se non c'è già un avviso in corso
 
-   Vento e corrente sono valori e non funzioni perché la barca non si
-   sposta prima del punto in cui servono: chiederli all'inizio o a metà
+   Il vento è un valore e non una funzione perché la barca non si
+   sposta prima del punto in cui serve: chiederlo all'inizio o a metà
    del passo dà lo stesso numero. Il fondo invece si guarda dopo lo
    spostamento, quindi è una funzione.
 
@@ -176,21 +175,7 @@ export function passo(k, b, ing, dt){
     if(b.stuck>3 && ing.puoAvvisare())
       ing.avvisa(jibUp?"In panne — premi B: fiocco a collo per far cadere la prua":"In panne — issa il fiocco (F) e mettilo a collo (B)");
   } else b.stuck=0;
-  /* ─ velocità sull'acqua e velocità sul fondo ─
-     Questa è l'unica riga che la corrente tocca, e non è una scorciatoia:
-     è dove sta davvero la differenza. `b.vx/vy` è la velocità **rispetto
-     all'acqua**, ed è la grandezza giusta ovunque venga usata sopra — il
-     vento apparente si calcola su di lei, le resistenze dello scafo pure
-     perché è l'acqua che frena, e la presa del timone anche, perché è
-     l'acqua che scorre sulla pala. Metterci dentro la corrente vorrebbe
-     dire contarla due volte, e la barca sentirebbe un vento che non c'è.
-     Quello che la corrente sposta è **dove finisci**: l'acqua intera si
-     muove, e con lei la barca. Da qui la scia che esce diversa dalla prua
-     molto più di quanto faccia lo scarroccio, e i due numeri distinti
-     sugli strumenti. */
-  const cu=ing.corrente;
-  b.cx=cu.x; b.cy=cu.y;                 // per gli strumenti e la carta
-  b.x+=(b.vx+cu.x)*dt; b.y+=(b.vy+cu.y)*dt;
+  b.x+=b.vx*dt; b.y+=b.vy*dt;
 
   // boma e fiocco sul lato sottovento (a farfalla, o a collo sopravvento)
   if(ab>4*D2R) b.boomSide=sgn;

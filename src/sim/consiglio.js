@@ -7,9 +7,7 @@
 
      P          il polare memorizzato della barca (`polareMemo`, bordi.js)
      isole      le isole della carta, o niente
-     vento      (x, y) → {from, spd}: il vento medio, senza raffiche
-     corrente   (x, y, t) → {x, y}: la corrente all'istante t
-     t0         l'istante di partenza (il cronometro di adesso)          */
+     vento      (x, y) → {from, spd}: il vento medio, senza raffiche     */
 import { R2D, clamp, norm, dv, angOf } from "./matematica.js";
 import { landDepth, LAND_VISTA } from "./costa.js";
 import { bordiPer } from "./bordi.js";
@@ -86,7 +84,7 @@ export function velocitaUtile(amb,twa,spd){
    si spezzano: un solo campione a metà di sei miglia direbbe che l'ombra
    di un'isola non c'è, ed è proprio l'ombra che si sta cercando di
    evitare.                                                              */
-export function consTempo(amb,ax,ay,bx,by,passo,t0){
+export function consTempo(amb,ax,ay,bx,by,passo){
   const dx=bx-ax, dy=by-ay, d=Math.hypot(dx,dy);
   if(!(d>0))return 0;
   const ril=angOf(dx,dy), n=Math.max(1,Math.ceil(d/(passo||600)));
@@ -96,21 +94,7 @@ export function consTempo(amb,ax,ay,bx,by,passo,t0){
     const f=(i+0.5)/n, px=ax+dx*f, py=ay+dy*f;
     const w=amb.vento(px,py);
     const v=velocitaUtile(amb,norm(w.from-ril),w.spd);
-    /* La corrente entra qui, **a valle della polare** e non dentro: quel
-       conto vive nel riferimento dell'acqua e deve restare esatto, insieme
-       a tutte le sue memorie. Quello che cambia è la velocità sul fondo,
-       ed è il pezzo di corrente che va nella direzione della tratta —
-       quella di traverso ti sposta, ma non ti fa arrivare prima. Un
-       prodotto scalare per campione: la griglia ne chiede decine di
-       migliaia e non se ne accorge.
-       `t0` è quando ci arrivi, non adesso: glielo passa il Dijkstra dalla
-       sua stessa etichetta di costo, che è già un tempo. Così una rotta
-       lunga vede la marea che troverà là in fondo — e siccome la marea
-       gira ogni sei ore e una traversata può durarne tre, è la differenza
-       fra un consiglio e un indovinello. */
-    const cu=amb.corrente(px,py,amb.t0+(t0||0)+t);
-    const vg=v+(cu.x*ux+cu.y*uy);
-    t+=vg>0.05?(d/n)/vg:1e7;
+    t+=v>0.05?(d/n)/v:1e7;
   }
   return t;
 }
@@ -224,7 +208,7 @@ export function consDijkstra(amb,G,s,g){
       const w=vj*G.nx+vi;
       if(chiuso[w]||!G.nav[w])continue;
       if(!consSalto(amb,G,ui,uj,vi,vj))continue;
-      const c=costo[u]+consTempo(amb,ux,uy,G.wx(vi),G.wy(vj),G.passo,costo[u]);
+      const c=costo[u]+consTempo(amb,ux,uy,G.wx(vi),G.wy(vj),G.passo);
       if(c<costo[w]){costo[w]=c;prima[w]=u;q.push(w,c);}
     }
   }
@@ -263,7 +247,7 @@ export function consUnisci(amb,pts,pre,passo,toll){
     let j=Math.min(pts.length-1,i+CONS_SGUARDO);
     for(;j>i+1;j--){
       if(!consMareLibero(amb,pts[i],pts[j],i===0,j===pts.length-1))continue;
-      if(consTempo(amb,pts[i].x,pts[i].y,pts[j].x,pts[j].y,passo,pre[i])<=(pre[j]-pre[i])*toll)break;
+      if(consTempo(amb,pts[i].x,pts[i].y,pts[j].x,pts[j].y,passo)<=(pre[j]-pre[i])*toll)break;
     }
     out.push(j); i=j;
   }
@@ -278,7 +262,7 @@ export function consScaletta(amb,pts,passo,toll){
   for(let giro=0;giro<5&&cur.length>2;giro++){
     const pre=[0];
     for(let i=1;i<cur.length;i++)
-      pre.push(pre[i-1]+consTempo(amb,cur[i-1].x,cur[i-1].y,cur[i].x,cur[i].y,passo,pre[i-1]));
+      pre.push(pre[i-1]+consTempo(amb,cur[i-1].x,cur[i-1].y,cur[i].x,cur[i].y,passo));
     const idx=consUnisci(amb,cur,pre,passo,toll);
     if(idx.length===cur.length)break;
     cur=idx.map(k=>cur[k]);
@@ -465,9 +449,7 @@ export function consRifinisci(amb,G,r,ax,ay,bx,by){
   for(const p of punti){
     const w=amb.vento((px+p.x)/2,(py+p.y)/2);
     const b=bordiPer(amb.P,amb.isole,px,py,p.x,p.y,w.from,w.spd);
-    // `out.t` è quanto si è già navigato: è l'ora in cui si affronta questa
-    // tratta, e quindi la marea che ci si trova
-    const t=consTempo(amb,px,py,p.x,p.y,G.passo,out.t);
+    const t=consTempo(amb,px,py,p.x,p.y,G.passo);
     const d=Math.hypot(p.x-px,p.y-py);
     // Una tratta è tenibile se sta fuori dalla zona morta. La tolleranza è
     // larga di proposito: il vento cambia lungo la tratta e con lui

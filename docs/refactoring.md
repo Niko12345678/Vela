@@ -22,7 +22,7 @@ e quattro le barche): identica byte per byte prima e dopo.
 **La fisica è uscita.** Il corpo di `physics()` sta in
 `src/sim/fisica.js` come `passo(k, b, ing, dt)`: `k` la barca, `b` lo
 stato (l'oggetto `boat`, aggiornato sul posto), `ing` tutto quello che sta
-fuori dalla barca — vento e corrente già campionati dove si trova, fondo e
+fuori dalla barca — il vento già campionato dove si trova, fondo e
 verso del mare come funzioni, raggio della carta, `auto`, `assist`, e due
 funzioni per gli avvisi. In `game.js` è rimasto un involucro che riempie
 `ing` e poi fa le due cose che sono del gioco: la scia e il percorso fra
@@ -55,7 +55,7 @@ polare memorizzato di una barca (`polareMemo(k, id, memorie)`: `memo1`,
 `v`, `twa`, `prua`, `scia`, `vmgMax`, `andature`), `bordoSullaTerra` e
 `bordiPer`; in `src/sim/consiglio.js` tutta la catena del consiglio,
 dalla griglia al Dijkstra al bordeggio, con un `amb` come primo argomento
-(polare, isole, vento medio, corrente, cronometro). In `game.js` restano
+(polare, isole, vento medio). In `game.js` restano
 involucri con i nomi di sempre e `consigliaRotta`, che spegne le raffiche
 e orienta l'ombra prima di chiamare il modulo. Impronta del consiglio —
 tre barche, andature, velocità utile, 150 piani di bordi, otto

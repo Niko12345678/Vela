@@ -38,7 +38,7 @@ Nove cose da sapere prima di toccarlo:
   record accanto a quella vera, con lo stesso `simPasso`: prima del suo
   passo `statoPrendi`/`statoMetti` scambiano tutto quello che il passo
   legge (barca, cronometro, vento, raffiche col loro generatore, meteo,
-  corrente, manovra, tasti), e dopo lo rimettono. Una variabile nuova che
+  manovra, tasti), e dopo lo rimettono. Una variabile nuova che
   `simPasso` legge va in quelle due funzioni, o il vento di una barca
   entra nelle vele dell'altra; `test/fantasma.test.js` pretende che la
   barca vera navighi identica con e senza fantasma, e che il fantasma
@@ -63,7 +63,7 @@ Nove cose da sapere prima di toccarlo:
   da mezzo secondo.
 - **Niente `Math.random`.** Raffiche e tratteggi pescano da due flussi
   del seme della carta (`rngRaffiche`, `rngTratti`), ripiantati da
-  `newWorld`; meteo, marea e incarichi fanno lo stesso con `flusso` o
+  `newWorld`; meteo e incarichi fanno lo stesso con `flusso` o
   `mulberry32`. Qualcosa di nuovo che ha bisogno del caso si prende **un
   canale suo** — pescare da un flusso altrui sposta tutto quello che viene
   dopo. L'unica eccezione è `semeCasuale()`.
