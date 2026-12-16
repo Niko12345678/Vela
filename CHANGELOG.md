@@ -28,6 +28,15 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
   simulazione: golden test ferma.
 
 ### Aggiunto
+- **Vista 3D: si vede che la barca si muove sull'acqua.** Anche con le
+  onde allineate al vento Nicola non capiva il movimento. Il motivo: un
+  mare fatto solo di onde regolari è uguale in ogni punto, e non c'è
+  niente di fermo rispetto a cui vedersi andare. Ora ci sono tre
+  riferimenti ancorati al mare: creste di schiuma sparse, che vanno alla
+  deriva lente col vento (più fitte con più vento e nelle raffiche),
+  chiazze di mare più e meno mosso, e la scia a V che parte dalla poppa e
+  resta dove la barca è passata. Costano qualche fotogramma su un
+  browser senza scheda video; la qualità automatica compensa.
 - **Vista 3D: una deriva a una vela, e un mare che si legge.** Provata
   la prima versione, Nicola ha chiesto una barca più semplice, «tipo
   cruising dinghy», e ha detto che l'acqua si muoveva velocissima e non
