@@ -1,0 +1,228 @@
+/* Vela in 3D, versione di prova: la stessa simulazione del gioco 2D vista
+   dal timone, con three.js. Punto d'ingresso di 3d.html.
+
+   Qui stanno il ciclo, i comandi da tastiera e mouse e gli strumenti in
+   HTML. La fisica è in partita.js (che usa src/sim/), il disegno in
+   scena.js e barca.js.                                                  */
+import * as THREE from "three";
+import ionio from "../data/ionian.json" with { type: "json" };
+import sporadi from "../data/sporadi.json" with { type: "json" };
+import barche from "../data/barche.json" with { type: "json" };
+import { nuovaPartita, avanza, ventoQui, apparente } from "./partita.js";
+import { creaCielo, creaMare, aggiornaMare, creaIsole, creaBoe, aggiornaBoe, NEBBIA_LONTANO } from "./scena.js";
+import { creaBarca, aggiornaBarca, sbandaGradi } from "./barca.js";
+
+const CARTE = { ionio, sporadi };
+const D2R = Math.PI / 180, KN = 1.94384;
+const $ = id => document.getElementById(id);
+
+/* ─ qualità: quanti pixel disegna davvero la scheda video. Su uno
+   schermo 4K senza accelerazione il riempimento è il collo di bottiglia,
+   quindi la risoluzione interna ha un tetto in larghezza. */
+const QUALITA = { bassa: 960, media: 1440, alta: 2560, piena: 1e9 };
+/* Si parte alta e, se il fotogramma non regge, si scende da sé di un
+   gradino alla volta. Se la scegli tu, resta quella. */
+const ORDINE_Q = ["bassa", "media", "alta", "piena"];
+let qualita = localStorage.getItem("vela3d.qualita") || "alta";
+let qualitaScelta = !!localStorage.getItem("vela3d.qualita");
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+document.body.prepend(renderer.domElement);
+function ridimensiona(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITA[qualita] / w));
+  renderer.setSize(w, h);
+  for (const c of [camTimone, camFuori]){ c.aspect = w / h; c.updateProjectionMatrix(); }
+}
+
+const scene = new THREE.Scene();
+const SOLE = new THREE.Vector3(-0.55, 0.42, -0.72).normalize();     // nord-ovest, come nel 2D
+const C_ORIZZ = new THREE.Color("#cfe0ea"), C_ZEN = new THREE.Color("#4f86b8");
+scene.fog = new THREE.Fog(C_ORIZZ, 600, NEBBIA_LONTANO);
+const cielo = creaCielo(SOLE, C_ORIZZ, C_ZEN);
+scene.add(cielo);
+const mare = creaMare(SOLE, new THREE.Color("#0d3d55"), new THREE.Color("#9fc2d6"));
+scene.add(mare);
+scene.add(new THREE.HemisphereLight("#dbe8f2", "#3d5a44", 1.4));
+const luce = new THREE.DirectionalLight("#fff4e0", 2.2);
+luce.position.copy(SOLE).multiplyScalar(1000);
+scene.add(luce);
+
+const B = creaBarca();
+scene.add(B.barca);
+const camTimone = new THREE.PerspectiveCamera(72, 1, 0.3, NEBBIA_LONTANO * 1.2);
+B.testa.add(camTimone);
+const camFuori = new THREE.PerspectiveCamera(55, 1, 0.5, NEBBIA_LONTANO * 1.2);
+let vista = "timone";
+
+let P = null, isole = null, boe = null;
+const flotta = barche.barche;
+function caricaCarta(id){
+  const vecchio = P;
+  P = nuovaPartita({ carta: CARTE[id], k: flotta.crociera11.k,
+                     windBase: vecchio ? vecchio.windBase : 7 });
+  P.auto = vecchio ? vecchio.auto : false;
+  for (const g of [isole, boe]) if (g){ scene.remove(g); g.traverse(o => o.geometry && o.geometry.dispose()); }
+  isole = creaIsole(P.world); scene.add(isole);
+  boe = creaBoe(P.world); scene.add(boe);
+  minimappa.carta = null;
+}
+
+/* ─ comandi. I tasti tenuti contano a ogni passo, non a ogni pressione:
+   la barra e le scotte si muovono finché tieni premuto. */
+const giu = new Set();
+const inp = { barra: 0, randa: 0, fiocco: 0, centra: false };
+function leggiComandi(){
+  inp.barra = (giu.has("ArrowRight") || giu.has("KeyD") ? 1 : 0) - (giu.has("ArrowLeft") || giu.has("KeyA") ? 1 : 0);
+  inp.randa = (giu.has("ArrowUp") ? 1 : 0) - (giu.has("ArrowDown") ? 1 : 0);
+  inp.fiocco = (giu.has("KeyW") ? 1 : 0) - (giu.has("KeyS") ? 1 : 0);
+  inp.centra = giu.has("Space");
+}
+let pausa = false;
+addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("select,input")) return;
+  if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+  giu.add(e.code);
+  if (e.repeat) return;
+  if (e.code === "KeyV"){ vista = vista === "timone" ? "fuori" : "timone"; sguardo.yaw = 0; sguardo.pitch = 0; }
+  if (e.code === "KeyT"){ P.auto = !P.auto; avviso(P.auto ? "Vele automatiche" : "Vele a mano"); }
+  if (e.code === "KeyX"){ P.b.reef = (P.b.reef + 1) % P.k.REEF.length;
+    avviso(P.b.reef ? P.b.reef + (P.b.reef > 1 ? " mani" : " mano") + " di terzaroli" : "Tutta randa"); }
+  if (e.code === "KeyP") pausa = !pausa;
+  if (e.code === "KeyH") $("aiuto").classList.toggle("on");
+});
+addEventListener("keyup", e => giu.delete(e.code));
+addEventListener("blur", () => giu.clear());
+
+/* ─ sguardo libero: trascina col mouse per girare la testa, doppio clic
+   per tornare a guardare a prua. In vista esterna gira attorno alla barca. */
+const sguardo = { yaw: 0, pitch: 0, dist: 34 };
+let trascina = null;
+renderer.domElement.addEventListener("pointerdown", e => { trascina = { x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener("pointermove", e => {
+  if (!trascina) return;
+  sguardo.yaw -= (e.clientX - trascina.x) * 0.005;
+  sguardo.pitch = Math.max(-1.2, Math.min(1.45, sguardo.pitch - (e.clientY - trascina.y) * 0.005));
+  trascina = { x: e.clientX, y: e.clientY };
+});
+renderer.domElement.addEventListener("pointerup", () => trascina = null);
+renderer.domElement.addEventListener("dblclick", () => { sguardo.yaw = 0; sguardo.pitch = 0; });
+renderer.domElement.addEventListener("wheel", e => {
+  if (vista === "fuori") sguardo.dist = Math.max(14, Math.min(160, sguardo.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
+}, { passive: true });
+
+function aggiornaCamera(){
+  if (vista === "timone"){
+    B.testa.rotation.set(sguardo.pitch, sguardo.yaw, 0, "YXZ");
+    return camTimone;
+  }
+  const b = P.b, a = b.h + Math.PI - sguardo.yaw, el = 0.28 + sguardo.pitch * 0.5;
+  const d = sguardo.dist;
+  camFuori.position.set(b.x + Math.sin(a) * d * Math.cos(el), 4 + d * Math.sin(Math.max(el, 0.03)),
+                        b.y - Math.cos(a) * d * Math.cos(el));
+  camFuori.lookAt(b.x, 5, b.y);
+  return camFuori;
+}
+
+/* ─ strumenti in HTML: costano niente alla scheda video */
+let avvisoT = 0;
+function avviso(t){ $("avviso").textContent = t; avvisoT = 3; }
+const COLORE_STATO = { ottima: "#7fc47a", aperta: "#7fc47a", lasca: "#e8b13d", cazzata: "#e8b13d",
+                       fileggia: "#e2662d", stallo: "#e2662d", stretta: "#e2662d", avvolto: "#888" };
+const NOME_STATO = { ottima: "ok", aperta: "tutta aperta", lasca: "troppo lascata", cazzata: "troppo cazzata",
+                     fileggia: "fileggia", stallo: "stallo", stretta: "prua al vento" };
+const gradi = a => Math.round(((a * 180 / Math.PI) % 360 + 360) % 360).toString().padStart(3, "0") + "°";
+function strumenti(){
+  const b = P.b, w = ventoQui(P), ap = apparente(P, w);
+  const sp = Math.hypot(b.vx, b.vy) * KN;
+  $("vel").textContent = sp.toFixed(1);
+  $("prua").textContent = gradi(b.h);
+  $("awa").textContent = Math.round(Math.abs(ap.beta) * 180 / Math.PI) + "° " + (ap.beta >= 0 ? "dritta" : "sinistra");
+  $("aws").textContent = (ap.spd * KN).toFixed(0) + " kn";
+  $("tws").textContent = (w.spd * KN).toFixed(0) + " kn da " + gradi(w.from);
+  $("sbanda").textContent = Math.round(Math.abs(sbandaGradi(b.heel))) + "°";
+  const vela = (id, ang, st) => {
+    const el = $(id);
+    el.querySelector("b").textContent = Math.round(ang * 180 / Math.PI) + "°";
+    const s = el.querySelector("i");
+    s.textContent = NOME_STATO[st] || st || "";
+    s.style.color = COLORE_STATO[st] || "#ccc";
+  };
+  vela("randa", b.trim, b.stM);
+  vela("fiocco", b.jib, b.stJ);
+  $("barraind").style.left = (50 + b.rudderCmd * 46) + "%";
+  $("auto").style.display = P.auto ? "inline" : "none";
+  if (P.msgT > 0 && P.msg && $("avviso").textContent !== P.msg){ avviso(P.msg); }
+}
+
+/* ─ carta piccola in un angolo, nord in alto, 4 km attorno alla barca */
+const minimappa = { el: $("minimappa"), carta: null, n: 0 };
+function disegnaMinimappa(){
+  const cv = minimappa.el, g = cv.getContext("2d"), S = cv.width, R = 4000, b = P.b;
+  const sc = S / (2 * R), tx = x => (x - b.x) * sc + S / 2, ty = y => (y - b.y) * sc + S / 2;
+  g.fillStyle = "#12506d"; g.fillRect(0, 0, S, S);
+  g.fillStyle = "#8fb26b";
+  for (const is of P.world.islands){
+    if (is.x1 < b.x - R || is.x0 > b.x + R || is.y1 < b.y - R || is.y0 > b.y + R) continue;
+    g.beginPath();
+    for (let i = 0; i < is.p.length; i += 2) g.lineTo(tx(is.p[i]), ty(is.p[i + 1]));
+    g.fill();
+  }
+  P.world.marks.forEach((m, i) => {
+    g.fillStyle = i === P.next ? "#ff6a1a" : i < P.next ? "#999" : "#f2c230";
+    g.beginPath(); g.arc(tx(m.x), ty(m.y), i === P.next ? 4 : 2.5, 0, 7); g.fill();
+  });
+  // il vento: freccia in alto a destra che soffia dove soffia
+  const w = ventoQui(P), wa = w.from + Math.PI, wx = S - 22, wy = 22;
+  g.strokeStyle = "#f3ead4"; g.lineWidth = 2; g.beginPath();
+  g.moveTo(wx - Math.sin(wa) * 12, wy + Math.cos(wa) * 12); g.lineTo(wx + Math.sin(wa) * 12, wy - Math.cos(wa) * 12); g.stroke();
+  g.beginPath(); g.arc(wx + Math.sin(wa) * 12, wy - Math.cos(wa) * 12, 3, 0, 7); g.fillStyle = "#f3ead4"; g.fill();
+  // la barca
+  g.save(); g.translate(S / 2, S / 2); g.rotate(b.h);
+  g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, -7); g.lineTo(4, 5); g.lineTo(-4, 5); g.fill();
+  g.restore();
+}
+
+/* ─ impostazioni */
+$("carta").addEventListener("change", e => caricaCarta(e.target.value));
+$("vento").addEventListener("input", e => { P.windBase = +e.target.value; $("ventov").textContent = (+e.target.value).toFixed(1) + " m/s"; });
+$("qualita").value = qualita;
+$("qualita").addEventListener("change", e => { qualita = e.target.value; qualitaScelta = true; localStorage.setItem("vela3d.qualita", qualita); ridimensiona(); });
+$("riparti").addEventListener("click", () => caricaCarta($("carta").value));
+addEventListener("resize", ridimensiona);
+
+/* ─ il ciclo */
+let ultimo = performance.now(), tVis = 0, fps = 0, fpsN = 0, fpsT = 0, lenti = 0;
+function fotogramma(ora){
+  const dt = Math.min((ora - ultimo) / 1000, 0.1); ultimo = ora;
+  leggiComandi();
+  if (!pausa) avanza(P, inp, dt);
+  tVis += dt;
+  aggiornaBarca(B, P, tVis);
+  aggiornaBoe(boe, P, tVis);
+  const cam = aggiornaCamera();
+  const pc = cam.getWorldPosition(new THREE.Vector3());
+  cielo.position.copy(pc);
+  aggiornaMare(mare, P, pc, tVis, ventoQui(P));
+  renderer.render(scene, cam);
+  strumenti();
+  if (++minimappa.n % 6 === 0) disegnaMinimappa();
+  if (avvisoT > 0 && (avvisoT -= dt) <= 0) $("avviso").textContent = "";
+  fpsN++; fpsT += dt;
+  if (fpsT > 1){
+    fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; $("fps").textContent = fps + " fps";
+    lenti = fps < 28 && !pausa && !document.hidden ? lenti + 1 : 0;
+    const i = ORDINE_Q.indexOf(qualita);
+    if (lenti >= 3 && !qualitaScelta && i > 0){
+      qualita = ORDINE_Q[i - 1]; $("qualita").value = qualita; ridimensiona(); lenti = 0;
+      avviso("Qualità abbassata a «" + qualita + "» per tenere il gioco fluido");
+    }
+  }
+  requestAnimationFrame(fotogramma);
+}
+
+caricaCarta("ionio");
+ridimensiona();
+$("caricamento").remove();
+window.VELA3D = { get P(){ return P; }, renderer, scene };     // per le prove dalla console
+requestAnimationFrame(fotogramma);
