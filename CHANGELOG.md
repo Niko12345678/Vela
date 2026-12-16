@@ -10,6 +10,19 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Corretto
+
+- Vista 3D: il mare adesso è **fermo**, con ondine e creste di schiuma
+  ancorate all'acqua, così chi è al timone le vede scorrere verso poppa e
+  capisce come si muove. La causa vera dell'«acqua velocissima e al
+  contrario» non era la velocità delle onde: il loro verso seguiva il vento
+  del momento, che oscilla di qualche grado, e con la barca a chilometri
+  dall'origine della carta un millesimo di radiante spostava il disegno di
+  metri, fino a ~29 m/s. Ora il verso è quello del vento impostato. Le
+  raffiche non si disegnano più sull'acqua (si muovevano anche loro). Il
+  rumore dello shader riporta le celle vicino all'origine prima di `sin()`,
+  che in float32 su numeri grandi dava chiazze lisce. Sulla deriva la vista
+  dal timone è più larga (90°) e più bassa: si vedono insieme la barra con
+  la prolunga e i tre filetti della randa.
 - **Vista 3D: niente più moiré che corre sull'acqua.** Rallentare le
   onde non era bastato: Nicola vedeva ancora l'acqua «velocissima e al
   contrario», anche su Chrome. La causa vera era il campionamento:

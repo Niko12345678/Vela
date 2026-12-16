@@ -37,15 +37,19 @@ export function creaCielo(sole, orizzonte, zenit){
   return m;
 }
 
-/* ─ mare: un piano grande che segue la barca. L'onda è tutta nel
-   fragment shader (quattro treni d'onda nella direzione del vento, che
-   si spengono in lontananza per non sfarfallare), più il riflesso del
-   cielo e del sole. Le raffiche sono chiazze più scure e più mosse:
-   arrivano come uniform, al massimo 14 come nella simulazione. */
-export const MAX_RAFFICHE = 14;
+/* ─ mare: un piano grande che segue la barca. Le onde sono tutte nel
+   fragment shader: quattro treni d'onda orientati col vento, che si
+   spengono dove i pixel non bastano a disegnarli, più il riflesso del
+   cielo e del sole.
+
+   Il mare è FERMO: onde, chiazze e schiuma stanno ferme nello spazio.
+   Tre tentativi di mare in movimento (onde alla celerità vera, a metà,
+   a un ottavo, raffiche che scorrono a metà del vento) hanno dato tutti
+   la stessa impressione a Nicola: «l'acqua va velocissima e al
+   contrario». Con tutto fermo, l'unica cosa che si muove è la barca.
+   Le raffiche non si disegnano più sull'acqua: andavano alla deriva più
+   veloci della deriva stessa. Restano nella fisica. */
 export function creaMare(sole, profondo, cielo){
-  const g = [];
-  for (let i = 0; i < MAX_RAFFICHE; i++) g.push(new THREE.Vector4(0, 0, 1, 0));
   const mat = new THREE.ShaderMaterial({
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
@@ -53,26 +57,23 @@ export function creaMare(sole, profondo, cielo){
       uSole: { value: sole }, uProf: { value: profondo }, uCielo: { value: cielo },
       uCam: { value: new THREE.Vector3() }
     }]),
-    vertexShader: `varying vec3 vW; varying float vRaf;
-      uniform vec4 uG[${MAX_RAFFICHE}];
+    vertexShader: `varying vec3 vW;
       #include <fog_pars_vertex>
       void main(){
         vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz;
-        float raf = 0.;
-        for (int i = 0; i < ${MAX_RAFFICHE}; i++){
-          vec4 g = uG[i]; float dd = length(w.xz - g.xy);
-          if (dd < g.z) raf = max(raf, g.w * cos(dd / g.z * 1.5708));
-        }
-        vRaf = raf;
         vec4 mvPosition = viewMatrix * w;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `uniform float uT, uForza; uniform vec2 uVento;
       uniform vec3 uSole, uProf, uCielo, uCam;
-      varying vec3 vW; varying float vRaf;
+      varying vec3 vW;
       #include <fog_pars_fragment>
-      float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+      // le celle vanno riportate vicino all'origine (mod 289) prima di sin():
+      // la carta è a chilometri dall'origine e sin() di numeri così grandi,
+      // in float32, dà valori legati fra loro: chiazze lisce al posto
+      // delle ondine. Ripetere ogni 289 celle non si vede.
+      float hash(vec2 c){ c = mod(c, 289.); return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
       float rumore(vec2 x){
         vec2 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
@@ -89,28 +90,19 @@ export function creaMare(sole, profondo, cielo){
       float pixel;
       vec2 onda(vec2 p, vec2 d, float k, float a, float dist){
         float att = clamp(1.5 - pixel * k * 1.2, 0., 1.);   // via prima di arrivare a 4 pixel per onda
-        /* Un ottavo della celerità vera. Alla celerità giusta (e anche a
-           metà) le onde superano la barca: al lasco e in poppa il disegno
-           dell'acqua scivola in avanti più in fretta di quanto la barca
-           avanzi, e l'occhio legge "l'acqua va al contrario". Il mare
-           vero fa lo stesso, ma lì l'occhio si aggancia alla superficie;
-           qui la superficie È il disegno delle onde, quindi deve muoversi
-           meno della barca. Così il moto che si vede è il proprio. */
-        return d * (a * k * cos(dot(p, d) * k - uT * 0.12 * sqrt(9.8 * k)) * att);
+        return d * (a * k * cos(dot(p, d) * k) * att);
       }
       void main(){
         vec2 p = vW.xz;
         pixel = length(fwidth(p));
         float dist = length(uCam - vW);
-        float raf = vRaf;
         /* Riferimenti fermi sull'acqua. Onde fatte solo di sinusoidi sono
            uguali dappertutto, e allora non si vede se è la barca che va o
            l'acqua che scorre. Due cose ancorate al mare danno la misura:
            chiazze di mare più o meno mosso (rumore fisso, ~40 m) e le
-           creste di schiuma, che stanno ferme o quasi (vanno alla deriva
-           al 3% del vento) mentre la barca ci passa accanto. */
+           creste di schiuma, ferme, che la barca si lascia dietro. */
         float mosso = 0.55 + 0.9 * rumore(p * 0.025);
-        float A = (0.25 + 0.05 * uForza) * (1. + raf * 1.6) * mosso;
+        float A = (0.25 + 0.05 * uForza) * mosso;
         // tutte le onde vanno col vento, al più 20° di lato: prima ce
         // n'erano a 70° e oltre, e l'acqua sembrava andare in tutte le
         // direzioni insieme
@@ -121,21 +113,29 @@ export function creaMare(sole, profondo, cielo){
         vec3 n = normalize(vec3(-gr.x, 1., -gr.y));
         vec3 v = normalize(uCam - vW);
         float fr = 0.02 + 0.98 * pow(1. - max(dot(n, v), 0.), 5.);
-        vec3 c = mix(uProf * (1. - 0.3 * raf) * (1.08 - 0.16 * mosso), uCielo, fr);
+        vec3 c = mix(uProf * (1.08 - 0.16 * mosso), uCielo, fr);
         // creste: celle di 7 × 4 m allineate al vento, in ognuna al più
         // una macchia bianca allungata di traverso, che nasce e svanisce.
-        // Più vento, più creste; nelle raffiche di più.
+        // Più vento, più creste.
         vec2 tr = vec2(-uVento.y, uVento.x);
-        vec2 q = vec2(dot(p, uVento) - uT * uForza * 0.03, dot(p, tr)) / vec2(7., 4.);
+        vec2 q = vec2(dot(p, uVento), dot(p, tr)) / vec2(7., 4.);
         vec2 cel = floor(q), f = fract(q) - 0.5;
         float h = hash(cel);
-        float dens = clamp((uForza - 2.5) / 9., 0.04, 0.55) * (1. + raf * 1.5) * mosso;
+        float dens = clamp((uForza - 2.5) / 9., 0.2, 0.55) * mosso;   // anche col vento leggero qualche cresta: è il riferimento fermo per capire come ci si muove
         vec2 o = vec2(hash(cel + 3.1), hash(cel + 7.7)) - 0.5;
         float d = length((f - o * 0.5) * vec2(2.6, 1.));
-        float vita = sin(3.1416 * fract(h * 13. + uT * (0.08 + 0.1 * h)));
+        float vita = 0.6 + 0.4 * h;
         float schiuma = step(h, dens) * smoothstep(0.17, 0.03, d + 0.09 * rumore(p * 1.7)) * vita
                       * clamp(1.6 - pixel * 1.2, 0., 1.);   // creste di 4 m: via quando un pixel ne copre uno
         c = mix(c, vec3(0.93, 0.95, 0.96), schiuma * 0.85);
+        // ondine ferme vicino alla barca: righe chiare e scure di ~60 cm
+        // di traverso al vento, irregolari. Guardando in basso dal timone
+        // le onde lunghe quasi non cambiano colore all'acqua; queste sì, e
+        // scorrendo verso poppa dicono quanto in fretta si va.
+        float fase = dot(p, uVento) * 10. + 5. * rumore(vec2(dot(p, uVento) * 0.5, dot(p, tr) * 0.35));
+        float rig = 0.5 + 0.5 * sin(fase);
+        rig *= rig * (0.4 + rumore(p * 0.6));       // creste più strette, a tratti
+        c *= 1. + (rig - 0.3) * 0.32 * clamp(1.5 - pixel * 12., 0., 1.);   // via prima del moiré
         vec3 r = reflect(-v, n);
         c += vec3(1., .95, .85) * pow(max(dot(r, uSole), 0.), 220.) * 1.6;
         gl_FragColor = vec4(c, 1.);
@@ -143,11 +143,7 @@ export function creaMare(sole, profondo, cielo){
         #include <fog_fragment>
       }`
   });
-  mat.uniforms.uG = { value: g };
-  // suddiviso solo perché le raffiche si calcolano ai vertici (170 m di
-  // maglia, contro raffiche larghe da 180 a 560): per pixel costavano un
-  // terzo del fotogramma su un browser senza scheda video
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(NEBBIA_LONTANO * 2.4, NEBBIA_LONTANO * 2.4, 128, 128), mat);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(NEBBIA_LONTANO * 2.4, NEBBIA_LONTANO * 2.4), mat);
   m.rotation.x = -Math.PI / 2;
   m.frustumCulled = false;
   return m;
@@ -155,21 +151,23 @@ export function creaMare(sole, profondo, cielo){
 
 /* Aggiorna il mare: segue la telecamera a passi interi (così il disegno
    delle onde non scivola), vento e raffiche dalla partita. */
-export function aggiornaMare(mare, P, cam, t, vento){
+export function aggiornaMare(mare, P, cam, t){
   const u = mare.material.uniforms;
   mare.position.x = Math.round(cam.x / 200) * 200;
   mare.position.z = Math.round(cam.z / 200) * 200;
   u.uT.value = t;
   u.uCam.value.copy(cam);
-  // verso cui soffia, sul piano x–z (z = y della carta)
-  const a = vento.from + Math.PI;
+  /* Il verso delle onde è quello del vento IMPOSTATO, fisso, mai quello
+     del momento. Era questo il guaio dell'«acqua velocissima e al
+     contrario»: il vento del momento gira di qualche grado (oscillazioni
+     e raffiche), e le onde sono cos(p·d·k) con p in coordinate della
+     carta, dove la barca sta a chilometri dall'origine. Girare d di un
+     millesimo di radiante, a 4 km, sposta il disegno di metri: il mare
+     intero scorreva a decine di metri al secondo, in un verso che
+     dipendeva da come girava il vento. */
+  const a = P.windDirBase + Math.PI;           // verso cui soffia, sul piano x–z (z = y della carta)
   u.uVento.value.set(Math.sin(a), -Math.cos(a));
-  u.uForza.value = vento.spd;
-  const g = u.uG.value;
-  for (let i = 0; i < MAX_RAFFICHE; i++){
-    const r = P.gusts[i];
-    if (r) g[i].set(r.x, r.y, r.r, r.s); else g[i].set(0, 0, 1, 0);
-  }
+  u.uForza.value = P.windBase;
 }
 
 /* ─ isole: una griglia di quote per isola (terreno.js), colorata per
@@ -268,7 +266,10 @@ export function creaScia(){
       }`,
     fragmentShader: `varying float vA, vL; varying vec2 vP;
       #include <fog_pars_fragment>
-      float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+      // hash senza sin(): la carta è a chilometri dall'origine e sin() di
+      // numeri così grandi, in float32, dà valori legati fra loro (chiazze
+      // lisce al posto delle ondine). Questo (Dave Hoskins) regge.
+      float hash(vec2 c){ vec3 p3 = fract(vec3(c.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       void main(){
         // schiuma ai bordi (le due onde della V) e rada al centro, rotta a chiazze
         float bordo = 0.3 + 0.7 * pow(abs(vL), 3.);

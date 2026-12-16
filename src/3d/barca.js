@@ -30,11 +30,16 @@ export const MODELLI = {
   crociera11: { lung: 10.6, baglio: 1.85, bordo: 1.0, cav: 0.35, fondo: 0.5,
     alberoU: 0.4, alberoH: 15.6, bomaSu: 1.75, bomaL: 4.6, fiocco: true,
     tuga: true, aperta: false, battagliola: true, barraL: 1.4,
-    occhio: { u: 0.9, su: 1.15, lato: 1.15 } },
+    occhio: { u: 0.9, su: 1.15, lato: 1.15 }, campo: 72, guarda: 0, filetti: [0.25, 0.5, 0.75] },
   deriva: { lung: 4.5, baglio: 0.82, bordo: 0.42, cav: 0.12, fondo: 0.2,
     alberoU: 0.2, alberoH: 6.0, bomaSu: 0.8, bomaL: 2.9, fiocco: false,
-    tuga: false, aperta: true, battagliola: false, barraL: 1.0,
-    occhio: { u: 0.74, su: 0.72, lato: 0.78 } }
+    tuga: false, aperta: true, battagliola: false, barraL: 1.2,
+    // seduto sul bordo vicino alla poppa, con la barra davanti e in basso
+    // e i filetti in alto davanti. Nicola vuole vederli insieme: posto,
+    // campo (90° in verticale), sguardo e altezza dei filetti sono
+    // cercati proiettando i punti con la telecamera vera, finché la punta
+    // della barra e il filetto più alto stanno entrambi nello schermo.
+    occhio: { u: 0.92, su: 0.8, lato: 0.72 }, campo: 90, guarda: -0.15, prolunga: true, filetti: [0.12, 0.24, 0.36] }
 };
 
 /* Lo scafo per sezioni: mezzo baglio, cavallino del ponte e fondo
@@ -199,6 +204,16 @@ export function creaBarca(id){
                                  new THREE.MeshLambertMaterial({ color: "#7a5230" }));
   bastone.position.z = -M.barraL / 2;
   barra.add(bastone);
+  if (M.prolunga){
+    // prolunga della barra: sulla deriva si governa seduti sul bordo, e
+    // la prolunga sale dalla punta della barra verso la mano
+    const pr = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 5),
+                              new THREE.MeshLambertMaterial({ color: "#222" }));
+    pr.position.set(0.25, 0.28, -M.barraL + 0.1);
+    pr.rotation.z = -1.0; pr.rotation.x = 0.4;
+    barra.add(pr);
+    barra.userData.prolunga = pr;
+  }
   scafo.add(barra);
 
   // segnavento in testa d'albero: la freccia punta da dove viene il vento apparente
@@ -236,12 +251,13 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
       _n = new THREE.Vector3(), _l = new THREE.Vector3(), _e = new THREE.Vector3();
 
 /* Tre coppie di filetti: `punto(u, v, out)` dà la vela, `n` la normale
-   verso sottovento, `st` lo stato della vela. */
+   verso sottovento, `st` lo stato della vela. Le altezze stanno nel
+   modello: sulla deriva sono più basse, per vederle dal timone. */
 function filetti(B, punto, n, st, t){
   const sop = B.filSopra.geometry.attributes.position, sot = B.filSotto.geometry.attributes.position;
   const o = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
   const L = B.R.M.alberoH > 10 ? 0.32 : 0.2;
-  [0.25, 0.5, 0.75].forEach((v, i) => {
+  B.R.M.filetti.forEach((v, i) => {
     punto(0.15, v, o); punto(0.3, v, q);
     dir.subVectors(q, o).normalize();
     for (const [attr, segno, agitato] of [[sop, -1, sventa(st)], [sot, 1, stalla(st)]]){
@@ -269,6 +285,8 @@ export function aggiornaBarca(B, P, t){
   const xs = M.occhio.lato * b.boomSide;
   B.testa.position.x += (xs - B.testa.position.x) * 0.04;
   B.barra.rotation.y = b.rudder * 0.6;          // la barra va dalla parte opposta alla virata
+  const pr = B.barra.userData.prolunga;
+  if (pr){ pr.position.x = 0.25 * b.boomSide; pr.rotation.z = -1.0 * b.boomSide; }
   B.segnavento.rotation.y = -b.beta;
 
   // ─ randa
