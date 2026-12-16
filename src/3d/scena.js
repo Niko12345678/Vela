@@ -80,9 +80,14 @@ export function creaMare(sole, profondo, cielo){
       vec2 ruota(vec2 d, float a){ float c = cos(a), s = sin(a); return vec2(c*d.x - s*d.y, s*d.x + c*d.y); }
       vec2 onda(vec2 p, vec2 d, float k, float a, float dist){
         float att = clamp(1. - dist * k * 0.006, 0., 1.);   // le onde corte si spengono prima: niente sfarfallio
-        // metà della celerità vera: a quella giusta le increspature corte
-        // filavano via troppo in fretta per seguirne la direzione
-        return d * (a * k * cos(dot(p, d) * k - uT * 0.5 * sqrt(9.8 * k)) * att);
+        /* Un ottavo della celerità vera. Alla celerità giusta (e anche a
+           metà) le onde superano la barca: al lasco e in poppa il disegno
+           dell'acqua scivola in avanti più in fretta di quanto la barca
+           avanzi, e l'occhio legge "l'acqua va al contrario". Il mare
+           vero fa lo stesso, ma lì l'occhio si aggancia alla superficie;
+           qui la superficie È il disegno delle onde, quindi deve muoversi
+           meno della barca. Così il moto che si vede è il proprio. */
+        return d * (a * k * cos(dot(p, d) * k - uT * 0.12 * sqrt(9.8 * k)) * att);
       }
       void main(){
         vec2 p = vW.xz;
@@ -93,7 +98,7 @@ export function creaMare(sole, profondo, cielo){
            l'acqua che scorre. Due cose ancorate al mare danno la misura:
            chiazze di mare più o meno mosso (rumore fisso, ~40 m) e le
            creste di schiuma, che stanno ferme o quasi (vanno alla deriva
-           a un decimo del vento) mentre la barca ci passa accanto. */
+           al 3% del vento) mentre la barca ci passa accanto. */
         float mosso = 0.55 + 0.9 * rumore(p * 0.025);
         float A = (0.25 + 0.05 * uForza) * (1. + raf * 1.6) * mosso;
         // tutte le onde vanno col vento, al più 20° di lato: prima ce
@@ -111,7 +116,7 @@ export function creaMare(sole, profondo, cielo){
         // una macchia bianca allungata di traverso, che nasce e svanisce.
         // Più vento, più creste; nelle raffiche di più.
         vec2 tr = vec2(-uVento.y, uVento.x);
-        vec2 q = vec2(dot(p, uVento) - uT * uForza * 0.1, dot(p, tr)) / vec2(7., 4.);
+        vec2 q = vec2(dot(p, uVento) - uT * uForza * 0.03, dot(p, tr)) / vec2(7., 4.);
         vec2 cel = floor(q), f = fract(q) - 0.5;
         float h = hash(cel);
         float dens = clamp((uForza - 2.5) / 9., 0.04, 0.55) * (1. + raf * 1.5) * mosso;
