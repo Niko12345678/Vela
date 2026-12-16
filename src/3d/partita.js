@@ -85,6 +85,7 @@ export function nuovaPartita({ carta, k, windBase = 7, windDirBase = 200 * D2R, 
               msg: "", msgT: 0, passi: 0 };
   const b = P.b;
   b.x = world.start.x; b.y = world.start.y;
+  b.jibFurled = !k.SAIL_JIB;                 // la deriva ha una vela sola
   for (let i = 0; i < 14; i++)
     P.gusts.push(SIM.nuovaRaffica(P.rng, b.x, b.y, windDirBase, 1, true));
   const cand = [norm(windDirBase + Math.PI * 0.62), norm(windDirBase - Math.PI * 0.62)];

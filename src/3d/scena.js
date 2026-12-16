@@ -75,17 +75,22 @@ export function creaMare(sole, profondo, cielo){
       vec2 ruota(vec2 d, float a){ float c = cos(a), s = sin(a); return vec2(c*d.x - s*d.y, s*d.x + c*d.y); }
       vec2 onda(vec2 p, vec2 d, float k, float a, float dist){
         float att = clamp(1. - dist * k * 0.006, 0., 1.);   // le onde corte si spengono prima: niente sfarfallio
-        return d * (a * k * cos(dot(p, d) * k - uT * sqrt(9.8 * k)) * att);
+        // metà della celerità vera: a quella giusta le increspature corte
+        // filavano via troppo in fretta per seguirne la direzione
+        return d * (a * k * cos(dot(p, d) * k - uT * 0.5 * sqrt(9.8 * k)) * att);
       }
       void main(){
         vec2 p = vW.xz;
         float dist = length(uCam - vW);
         float raf = vRaf;
         float A = (0.25 + 0.05 * uForza) * (1. + raf * 1.6);
-        vec2 gr = onda(p, uVento, 0.32, 0.32 * A, dist)
-                + onda(p, ruota(uVento, 0.55), 0.61, 0.15 * A, dist)
-                + onda(p, ruota(uVento, -0.7), 1.13, 0.07 * A, dist)
-                + onda(p, ruota(uVento, 1.25), 2.3, 0.035 * A, dist);
+        // tutte le onde vanno col vento, al più 20° di lato: prima ce
+        // n'erano a 70° e oltre, e l'acqua sembrava andare in tutte le
+        // direzioni insieme
+        vec2 gr = onda(p, uVento, 0.22, 0.34 * A, dist)
+                + onda(p, ruota(uVento, 0.3), 0.41, 0.16 * A, dist)
+                + onda(p, ruota(uVento, -0.25), 0.83, 0.07 * A, dist)
+                + onda(p, ruota(uVento, 0.12), 1.6, 0.03 * A, dist);
         vec3 n = normalize(vec3(-gr.x, 1., -gr.y));
         vec3 v = normalize(uCam - vW);
         float fr = 0.02 + 0.98 * pow(1. - max(dot(n, v), 0.), 5.);

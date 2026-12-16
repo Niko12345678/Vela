@@ -28,6 +28,19 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
   simulazione: golden test ferma.
 
 ### Aggiunto
+- **Vista 3D: una deriva a una vela, e un mare che si legge.** Provata
+  la prima versione, Nicola ha chiesto una barca più semplice, «tipo
+  cruising dinghy», e ha detto che l'acqua si muoveva velocissima e non
+  si capiva la direzione. Nel menù «Barca» c'è ora una deriva da 4,6 m
+  con la sola randa: stessa fisica, costanti sue in `src/3d/flotta3d.js`
+  (solo per la vista 3D, per non aggiungere una barca a carriera e menù
+  del 2D senza deciderlo), e un collaudo che ne fissa il carattere
+  rispetto allo sloop: pronta, sbanda presto, gira stretta. Il modello
+  3D è aperto, con l'albero a prua, il boma basso e i filetti sulla
+  randa. Le onde ora vanno tutte col vento (al più 20° di lato, prima
+  fino a 70°) e alla metà della velocità, e in basso a sinistra c'è un
+  quadrante con la barca vista dall'alto, il vento reale, quello
+  apparente e il settore dove non si naviga.
 - **Vista 3D dal timone, versione di prova** (`3d.html`, link «Vista 3D»
   nel menù). Nicola voleva tantissimo una versione in prima persona, in
   3D vero con three.js e con comandi realistici. È una pagina a parte

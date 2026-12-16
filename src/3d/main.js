@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import ionio from "../data/ionian.json" with { type: "json" };
 import sporadi from "../data/sporadi.json" with { type: "json" };
-import barche from "../data/barche.json" with { type: "json" };
+import { FLOTTA3D } from "./flotta3d.js";
 import { nuovaPartita, avanza, ventoQui, apparente } from "./partita.js";
 import { creaCielo, creaMare, aggiornaMare, creaIsole, creaBoe, aggiornaBoe, NEBBIA_LONTANO } from "./scena.js";
 import { creaBarca, aggiornaBarca, sbandaGradi } from "./barca.js";
@@ -48,18 +48,23 @@ const luce = new THREE.DirectionalLight("#fff4e0", 2.2);
 luce.position.copy(SOLE).multiplyScalar(1000);
 scene.add(luce);
 
-const B = creaBarca();
-scene.add(B.barca);
-const camTimone = new THREE.PerspectiveCamera(72, 1, 0.3, NEBBIA_LONTANO * 1.2);
-B.testa.add(camTimone);
+let barcaId = localStorage.getItem("vela3d.barca") in FLOTTA3D ? localStorage.getItem("vela3d.barca") : "crociera11";
+let B = null;
+const camTimone = new THREE.PerspectiveCamera(72, 1, 0.2, NEBBIA_LONTANO * 1.2);
+function montaBarca(){
+  if (B){ scene.remove(B.barca); B.barca.traverse(o => o.geometry && o.geometry.dispose()); }
+  B = creaBarca(barcaId);
+  scene.add(B.barca);
+  B.testa.add(camTimone);
+}
 const camFuori = new THREE.PerspectiveCamera(55, 1, 0.5, NEBBIA_LONTANO * 1.2);
 let vista = "timone";
 
 let P = null, isole = null, boe = null;
-const flotta = barche.barche;
 function caricaCarta(id){
   const vecchio = P;
-  P = nuovaPartita({ carta: CARTE[id], k: flotta.crociera11.k,
+  montaBarca();
+  P = nuovaPartita({ carta: CARTE[id], k: FLOTTA3D[barcaId].k,
                      windBase: vecchio ? vecchio.windBase : 7 });
   P.auto = vecchio ? vecchio.auto : false;
   for (const g of [isole, boe]) if (g){ scene.remove(g); g.traverse(o => o.geometry && o.geometry.dispose()); }
@@ -117,10 +122,10 @@ function aggiornaCamera(){
     return camTimone;
   }
   const b = P.b, a = b.h + Math.PI - sguardo.yaw, el = 0.28 + sguardo.pitch * 0.5;
-  const d = sguardo.dist;
-  camFuori.position.set(b.x + Math.sin(a) * d * Math.cos(el), 4 + d * Math.sin(Math.max(el, 0.03)),
+  const d = sguardo.dist * B.R.M.lung / 10.6;      // la deriva si guarda più da vicino
+  camFuori.position.set(b.x + Math.sin(a) * d * Math.cos(el), 1.5 + d * Math.sin(Math.max(el, 0.03)),
                         b.y - Math.cos(a) * d * Math.cos(el));
-  camFuori.lookAt(b.x, 5, b.y);
+  camFuori.lookAt(b.x, B.R.M.alberoH * 0.32, b.y);
   return camFuori;
 }
 
@@ -149,10 +154,42 @@ function strumenti(){
     s.style.color = COLORE_STATO[st] || "#ccc";
   };
   vela("randa", b.trim, b.stM);
-  vela("fiocco", b.jib, b.stJ);
+  $("fiocco").style.display = P.k.SAIL_JIB ? "" : "none";
+  if (P.k.SAIL_JIB) vela("fiocco", b.jib, b.stJ);
+  quadrante(w, ap);
   $("barraind").style.left = (50 + b.rudderCmd * 46) + "%";
   $("auto").style.display = P.auto ? "inline" : "none";
   if (P.msgT > 0 && P.msg && $("avviso").textContent !== P.msg){ avviso(P.msg); }
+}
+
+/* ─ quadrante del vento: la barca vista dall'alto con la prua in su, la
+   freccia lunga è il vento reale e quella corta l'apparente, tutte e due
+   puntate da dove soffia verso dove va. È quello che dall'acqua è
+   difficile capire, e che dalla carta 2D si vedeva a colpo d'occhio. */
+function quadrante(w, ap){
+  const cv = $("quadrante"), g = cv.getContext("2d"), S = cv.width, c = S / 2, b = P.b;
+  g.clearRect(0, 0, S, S);
+  g.strokeStyle = "rgba(243,234,212,.35)"; g.lineWidth = 1;
+  g.beginPath(); g.arc(c, c, c - 3, 0, 7); g.stroke();
+  // settori di bolina (45° per lato): lì dentro la barca non va
+  g.fillStyle = "rgba(226,102,45,.18)";
+  const rel = w.from - b.h;                        // da dove viene, rispetto alla prua
+  g.beginPath(); g.moveTo(c, c);
+  g.arc(c, c, c - 3, rel - Math.PI / 2 - Math.PI / 4, rel - Math.PI / 2 + Math.PI / 4); g.fill();
+  // scafo
+  g.fillStyle = "#f3ead4"; g.beginPath();
+  g.moveTo(c, c - 14); g.quadraticCurveTo(c + 7, c, c + 4, c + 12); g.lineTo(c - 4, c + 12);
+  g.quadraticCurveTo(c - 7, c, c, c - 14); g.fill();
+  const freccia = (ang, L, colore, sp) => {
+    const dx = Math.sin(ang), dy = -Math.cos(ang);              // verso cui punta "da dove viene"
+    const x0 = c + dx * (c - 6), y0 = c + dy * (c - 6), x1 = x0 - dx * L, y1 = y0 - dy * L;
+    g.strokeStyle = g.fillStyle = colore; g.lineWidth = sp;
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    const px = -dy, py = dx;
+    g.beginPath(); g.moveTo(x1 - dx * 6, y1 - dy * 6); g.lineTo(x1 + px * 5, y1 + py * 5); g.lineTo(x1 - px * 5, y1 - py * 5); g.fill();
+  };
+  freccia(rel, c * 0.62, "#9fd0ff", 3);            // vento reale
+  freccia(ap.beta, c * 0.42, "#e8b13d", 2);        // vento apparente
 }
 
 /* ─ carta piccola in un angolo, nord in alto, 4 km attorno alla barca */
@@ -189,6 +226,12 @@ $("vento").addEventListener("input", e => { P.windBase = +e.target.value; $("ven
 $("qualita").value = qualita;
 $("qualita").addEventListener("change", e => { qualita = e.target.value; qualitaScelta = true; localStorage.setItem("vela3d.qualita", qualita); ridimensiona(); });
 $("riparti").addEventListener("click", () => caricaCarta($("carta").value));
+for (const [id, v] of Object.entries(FLOTTA3D)) $("barca").add(new Option(v.nome, id));
+$("barca").value = barcaId;
+$("barca").addEventListener("change", e => {
+  barcaId = e.target.value; localStorage.setItem("vela3d.barca", barcaId);
+  caricaCarta($("carta").value);
+});
 addEventListener("resize", ridimensiona);
 
 /* ─ il ciclo */

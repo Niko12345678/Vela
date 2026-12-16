@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import * as SIM from "../src/sim/index.js";
 import { nuovaPartita, passo, comandi, avanza, PASSO, WINCH_VEL, BARRA_VEL } from "../src/3d/partita.js";
 import { grigliaIsola, quotaMassima } from "../src/3d/terreno.js";
+import { FLOTTA3D } from "../src/3d/flotta3d.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const leggi = f => JSON.parse(readFileSync(join(here, "..", "src", "data", f), "utf8"));
@@ -110,4 +111,69 @@ test("il gioco 2D non carica three.js", () => {
   const leggiSrc = f => readFileSync(join(here, "..", f), "utf8");
   for (const f of ["src/main.js", "src/legacy/game.js", "index.html"])
     assert.ok(!/from\s+["']three["']|src\/3d\//.test(leggiSrc(f)), `${f} tira dentro la vista 3D`);
+});
+
+/* La deriva a una vela: stessa fisica, altro carattere. Come in
+   test/barche.test.js, niente numeri assoluti: solo il rapporto con lo
+   sloop, che è la barca della golden test. */
+const DERIVA = FLOTTA3D.deriva.k;
+
+function prova(k, twaDeg, vento, secondi){
+  const P = nuovaPartita({ carta: APERTO, k, windBase: vento, windDirBase: 0 });
+  P.gusts.length = 0; P.auto = true; P.b.h = twaDeg * D2R;
+  const v = [];
+  navigaDrittoCon(P, secondi, v);
+  return { P, v };
+}
+function navigaDrittoCon(P, secondi, v){
+  const h0 = P.b.h;
+  for (let i = 0; i < secondi * 120; i++){
+    const err = SIM.norm(h0 - P.b.h);
+    P.b.rudderCmd = SIM.clamp(err * 3.4 - P.b.yawRate * 6.5, -1, 1);
+    passo(P, {});
+    if (i % 120 === 119) v.push(Math.hypot(P.b.vx, P.b.vy));
+  }
+}
+
+test("la deriva ha tutte le costanti della flotta e naviga senza NaN", () => {
+  for (const c of Object.keys(K)) assert.ok(c in DERIVA, `manca ${c}`);
+  const { P } = prova(DERIVA, 90, 7, 30);
+  assert.ok([P.b.x, P.b.y, P.b.h, P.b.vx, P.b.vy, P.b.heel].every(Number.isFinite));
+});
+
+test("la deriva ha una vela sola: il fiocco resta avvolto e non spinge", () => {
+  const { P } = prova(DERIVA, 60, 7, 10);
+  assert.equal(P.b.jibFurled, true);
+  assert.equal(P.b.stJ, "avvolto");
+  assert.equal(P.b.luffJ, 0);
+});
+
+test("la deriva è pronta: a regime in pochi secondi, molto prima dello sloop", () => {
+  const frazione = k => { const { v } = prova(k, 90, 7, 60); return v[4] / v[v.length - 1]; };
+  const d = frazione(DERIVA), s = frazione(K);
+  assert.ok(d > 0.9, `dopo 5 s la deriva è al ${(d * 100).toFixed(0)}%`);
+  assert.ok(s < 0.75, `dopo 5 s lo sloop è al ${(s * 100).toFixed(0)}%`);
+});
+
+test("la deriva sbanda prima dello sloop, e con vento fresco vuole la mano di terzaroli", () => {
+  const d = prova(DERIVA, 60, 7, 40).P.b.heel, s = prova(K, 60, 7, 40).P.b.heel;
+  assert.ok(Math.abs(d) > 1.5 * Math.abs(s), `deriva ${d.toFixed(2)}, sloop ${s.toFixed(2)}`);
+  assert.ok(Math.abs(prova(DERIVA, 60, 11, 40).P.b.heel) > 0.62, "a 11 m/s, tutta randa è troppa tela");
+});
+
+test("la deriva gira più stretta dello sloop", () => {
+  const virata = k => {
+    const { P } = prova(k, 90, 7, 30);
+    const h0 = P.b.h;
+    for (let i = 0; i < 4 * 120; i++){ P.b.rudderCmd = -1; passo(P, {}); }
+    return Math.abs(SIM.norm(P.b.h - h0));
+  };
+  const d = virata(DERIVA), s = virata(K);
+  assert.ok(d > s * 1.3, `in 4 s la deriva gira di ${(d / D2R).toFixed(0)}°, lo sloop di ${(s / D2R).toFixed(0)}°`);
+});
+
+test("la deriva non è più veloce dello sloop al lasco, ma lo tiene con poco vento", () => {
+  const vel = (k, twa, w) => { const { v } = prova(k, twa, w, 60); return v[v.length - 1]; };
+  assert.ok(vel(DERIVA, 90, 7) < vel(K, 90, 7), "al traverso con 7 m/s vince lo sloop");
+  assert.ok(vel(DERIVA, 90, 4) > vel(K, 90, 4) * 0.85, "con 4 m/s la deriva gli sta vicino");
 });
