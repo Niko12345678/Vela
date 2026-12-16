@@ -28,6 +28,27 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
   simulazione: golden test ferma.
 
 ### Aggiunto
+- **Vista 3D dal timone, versione di prova** (`3d.html`, link «Vista 3D»
+  nel menù). Nicola voleva tantissimo una versione in prima persona, in
+  3D vero con three.js e con comandi realistici. È una pagina a parte
+  nello stesso repository, non un rifacimento: il gioco 2D resta com'è
+  e three.js lo carica solo la pagina 3D. La fisica è la stessa
+  (`src/sim/`, stesso passo fisso), quindi la golden test protegge anche
+  questa vista.
+  Comandi da barca vera: la barra si sposta a velocità finita e resta
+  dove la lasci, le scotte di randa e fiocco si cazzano a scatti come su
+  un winch, più lente col vento nella vela, niente barra che tiene la
+  rotta né autotimoniere. Il vento si legge dove lo legge un velista:
+  segnavento in testa d'albero, filetti sul fiocco e sulla balumina
+  della randa, raffiche come chiazze scure e più mosse sull'acqua.
+  Le carte non hanno quote, quindi il rilievo delle isole è inventato dai
+  poligoni (sale verso l'interno, più alto per le isole grandi): la costa
+  disegnata è quella dell'incaglio, e un collaudo lo verifica.
+  Prestazioni: in un browser senza scheda video ogni strato a tutto
+  schermo costa molto, quindi il cielo si disegna per ultimo solo dove
+  non c'è altro, le raffiche si calcolano ai vertici del mare e non ai
+  pixel, e la risoluzione interna ha un tetto che scende da sé se i
+  fotogrammi non reggono (si può anche scegliere a mano).
 - **Le Sporadi, seconda carta vera.** Nicola le ha chieste tenendo la
   mappa casuale: si scelgono dalla tendina «Mappa». Skiathos, Skopelos,
   Alonissos, Peristera, Kyra Panagia, Gioura e Skantzoura, con la punta
