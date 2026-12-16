@@ -78,8 +78,17 @@ export function creaMare(sole, profondo, cielo){
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
       }
       vec2 ruota(vec2 d, float a){ float c = cos(a), s = sin(a); return vec2(c*d.x - s*d.y, s*d.x + c*d.y); }
+      /* Quanto mare copre un pixel, in metri. Lo si ricava dalle derivate
+         sullo schermo: vicino alla barca pochi centimetri, a cento metri,
+         guardando radente dal timone, diversi metri. Un'onda più corta di
+         quattro pixel non si può disegnare: se la si disegna lo stesso
+         (prima la si spegneva solo con la distanza, troppo tardi) diventa
+         un moiré che corre veloce e all'indietro — come le ruote dei carri
+         nei film. Era quello che Nicola vedeva: "l'acqua va velocissima e
+         va al contrario". */
+      float pixel;
       vec2 onda(vec2 p, vec2 d, float k, float a, float dist){
-        float att = clamp(1. - dist * k * 0.006, 0., 1.);   // le onde corte si spengono prima: niente sfarfallio
+        float att = clamp(1.5 - pixel * k * 1.2, 0., 1.);   // via prima di arrivare a 4 pixel per onda
         /* Un ottavo della celerità vera. Alla celerità giusta (e anche a
            metà) le onde superano la barca: al lasco e in poppa il disegno
            dell'acqua scivola in avanti più in fretta di quanto la barca
@@ -91,6 +100,7 @@ export function creaMare(sole, profondo, cielo){
       }
       void main(){
         vec2 p = vW.xz;
+        pixel = length(fwidth(p));
         float dist = length(uCam - vW);
         float raf = vRaf;
         /* Riferimenti fermi sull'acqua. Onde fatte solo di sinusoidi sono
@@ -124,7 +134,7 @@ export function creaMare(sole, profondo, cielo){
         float d = length((f - o * 0.5) * vec2(2.6, 1.));
         float vita = sin(3.1416 * fract(h * 13. + uT * (0.08 + 0.1 * h)));
         float schiuma = step(h, dens) * smoothstep(0.17, 0.03, d + 0.09 * rumore(p * 1.7)) * vita
-                      * clamp(1. - dist / 450., 0., 1.);
+                      * clamp(1.6 - pixel * 1.2, 0., 1.);   // creste di 4 m: via quando un pixel ne copre uno
         c = mix(c, vec3(0.93, 0.95, 0.96), schiuma * 0.85);
         vec3 r = reflect(-v, n);
         c += vec3(1., .95, .85) * pow(max(dot(r, uSole), 0.), 220.) * 1.6;

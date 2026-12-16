@@ -10,6 +10,16 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 ## Non rilasciato
 
 ### Corretto
+- **Vista 3D: niente più moiré che corre sull'acqua.** Rallentare le
+  onde non era bastato: Nicola vedeva ancora l'acqua «velocissima e al
+  contrario», anche su Chrome. La causa vera era il campionamento:
+  guardando radente dal timone, a qualche decina di metri un pixel copre
+  già un metro o più di mare, e le onde corte (4–8 m) disegnate lì
+  diventano un moiré che scorre veloce e all'indietro, come le ruote dei
+  carri nei film. Prima le si spegneva con la distanza, troppo tardi; ora
+  ogni onda, e le creste di schiuma, si spengono quando un pixel ne copre
+  più di un quarto (lo dicono le derivate sullo schermo, `fwidth`). Il
+  mare lontano resta più liscio, ma non si muove più per conto suo.
 - **Vista 3D: l'acqua non va più "al contrario".** Nicola la vedeva
   correre velocissima nel verso sbagliato. Le onde si muovevano a metà
   della loro celerità vera, cioè 3 m/s per quelle lunghe, più della
