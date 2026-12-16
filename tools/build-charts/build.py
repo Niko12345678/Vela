@@ -109,10 +109,16 @@ def main():
     on_edge = lambda p: (abs(p[0]-lon0) < tol or abs(p[0]-lon1) < tol
                          or abs(p[1]-lat0) < tol or abs(p[1]-lat1) < tol)
 
-    isl = []
+    isl, prese = [], []
     for pol in sorted(parts, key=lambda p: -p.area):
         if pol.area * KM2 < cfg.get("min_area_km2", 0.25):
             continue
+        # le stesse isole possono stare sia in ne_10m_land sia in
+        # ne_10m_minor_islands (nelle Sporadi capita a Gioura e
+        # Skantzoura): la seconda copia è un doppione, non un'isola
+        if any(pol.symmetric_difference(q).area < 0.01 * pol.area for q in prese):
+            continue
+        prese.append(pol)
         n = name_of(pol.centroid)
         sub = 3 if pol.area * KM2 > 200 else 4
         isl.append((n, catmull(list(pol.exterior.coords), sub, on_edge), pol.area * KM2))

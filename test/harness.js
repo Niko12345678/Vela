@@ -20,6 +20,7 @@ import * as SIM from "../src/sim/index.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const GAME = join(here, "..", "src", "legacy", "game.js");
 const CARTA = join(here, "..", "src", "data", "ionian.json");
+const SPORADI = join(here, "..", "src", "data", "sporadi.json");
 const FLOTTA = join(here, "..", "src", "data", "barche.json");
 
 const STUB = `
@@ -86,7 +87,8 @@ export function runInGame(probe, { timeoutMs = 120000 } = {}) {
   const game = readFileSync(GAME, "utf8");
   // Carta e flotta le passa l'host, come fa src/main.js nel browser: game.js
   // non può importarle da sé, qui gira dentro una new Function.
-  const carta = `globalThis.VELA_CARTE={ionio:${readFileSync(CARTA, "utf8")}};`;
+  const carta = `globalThis.VELA_CARTE={ionio:${readFileSync(CARTA, "utf8")},` +
+    `sporadi:${readFileSync(SPORADI, "utf8")}};`;
   const flotta = `globalThis.VELA_BARCHE=${readFileSync(FLOTTA, "utf8")};`;
   // La simulazione pura è un modulo vero: la harness la importa e la
   // passa su globalThis, come fa src/legacy/ponte-sim.js nel browser.
