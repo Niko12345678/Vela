@@ -9,6 +9,15 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 
 ## Non rilasciato
 
+### Corretto
+- **Vista 3D: l'acqua non va più "al contrario".** Nicola la vedeva
+  correre velocissima nel verso sbagliato. Le onde si muovevano a metà
+  della loro celerità vera, cioè 3 m/s per quelle lunghe, più della
+  barca: al lasco e in poppa il disegno dell'acqua superava la barca e
+  sembrava che fosse lei ad andare indietro. Ora le onde vanno a un
+  ottavo della celerità (sotto 1 m/s) e le creste di schiuma al 3% del
+  vento, così il moto che si vede è quello della barca sull'acqua.
+
 ### Cambiato
 - **Grafica più rifinita, senza costare di più.** Nicola ha scelto la
   strada del 2D rifinito invece di three.js, per restare semplici e per
