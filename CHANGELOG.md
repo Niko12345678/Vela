@@ -61,6 +61,14 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 
 ### Aggiunto
 
+- Vista 3D: comandi a dito per il telefono, accesi da soli dove non c'è
+  una tastiera (come nel 2D). Barra ◀ ▶ e «centro» a sinistra, randa e
+  fiocco ▲ ▼ a destra (tieni premuto), in alto vista, vele automatiche,
+  terzaroli, pausa e ⚙ per le impostazioni; doppio tocco per tornare a
+  guardare a prua. I pulsanti mandano gli stessi eventi dei tasti, così
+  i comandi stanno in un posto solo. Su schermi piccoli strumenti e
+  carta si rimpiccioliscono e la pagina non si lascia zoomare col dito.
+
 - Vista 3D: la scotta della randa si regola anche con la rotella del
   mouse (verso di sé cazza, via da sé lasca, 3° a scatto), come chiesto
   da Nicola. Lo scatto si accumula e la scotta corre alla velocità solita,
