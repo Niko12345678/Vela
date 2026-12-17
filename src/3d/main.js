@@ -12,6 +12,7 @@ import { nuovaPartita, avanza, ventoQui, apparente } from "./partita.js";
 import { creaCielo, creaMare, aggiornaMare, creaIsole, creaBoe, aggiornaBoe, creaScia, aggiornaScia, azzeraScia,
          NEBBIA_LONTANO } from "./scena.js";
 import { creaBarca, aggiornaBarca, sbandaGradi } from "./barca.js";
+import { creaGalleggianti, aggiornaGalleggianti, creaFiliVento, aggiornaFiliVento } from "./riferimenti.js";
 
 const CARTE = { ionio, sporadi };
 const D2R = Math.PI / 180, KN = 1.94384;
@@ -46,6 +47,10 @@ const mare = creaMare(SOLE, new THREE.Color("#0d3d55"), new THREE.Color("#9fc2d6
 scene.add(mare);
 const scia = creaScia();
 scene.add(scia);
+const galleggianti = creaGalleggianti();
+scene.add(galleggianti);
+const fili = creaFiliVento();
+scene.add(fili);
 scene.add(new THREE.HemisphereLight("#dbe8f2", "#3d5a44", 1.4));
 const luce = new THREE.DirectionalLight("#fff4e0", 2.2);
 luce.position.copy(SOLE).multiplyScalar(1000);
@@ -77,6 +82,7 @@ function caricaCarta(id){
   azzeraScia(scia);
   boe = creaBoe(P.world); scene.add(boe);
   minimappa.carta = null;
+  minimappa.traccia.length = 0;
 }
 
 /* ─ comandi. I tasti tenuti contano a ogni passo, non a ogni pressione:
@@ -101,6 +107,9 @@ addEventListener("keydown", e => {
     avviso(P.b.reef ? P.b.reef + (P.b.reef > 1 ? " mani" : " mano") + " di terzaroli" : "Tutta randa"); }
   if (e.code === "KeyP") pausa = !pausa;
   if (e.code === "KeyH") $("aiuto").classList.toggle("on");
+  if (e.code === "KeyM") ingrandisciMinimappa();
+  if (e.code === "Equal" || e.code === "NumpadAdd") zoomMinimappa(-1);
+  if (e.code === "Minus" || e.code === "NumpadSubtract") zoomMinimappa(1);
 });
 addEventListener("keyup", e => giu.delete(e.code));
 addEventListener("blur", () => giu.clear());
@@ -198,11 +207,39 @@ function quadrante(w, ap){
   freccia(ap.beta, c * 0.42, "#e8b13d", 2);        // vento apparente
 }
 
-/* ─ carta piccola in un angolo, nord in alto, 4 km attorno alla barca */
-const minimappa = { el: $("minimappa"), carta: null, n: 0 };
+/* ─ carta piccola in un angolo, nord in alto. Si ingrandisce con la
+   rotella sopra la carta, con + e − (anche i pulsanti) e con M diventa
+   grande il doppio. Disegna la traccia degli ultimi chilometri e una
+   linea davanti alla barca lunga quanto la strada di un minuto: lì si
+   vede come ci si muove davvero, scarroccio compreso. */
+const SCALE_MM = [300, 600, 1200, 2500, 5000, 10000, 20000, 40000];   // raggio in metri
+const minimappa = { el: $("minimappa"), carta: null, n: 0, traccia: [],
+                    z: Math.max(0, Math.min(SCALE_MM.length - 1, +(localStorage.getItem("vela3d.zoom") ?? 4))),
+                    grande: localStorage.getItem("vela3d.grande") === "1" };
+function zoomMinimappa(d){
+  minimappa.z = Math.max(0, Math.min(SCALE_MM.length - 1, minimappa.z + d));
+  localStorage.setItem("vela3d.zoom", minimappa.z);
+  disegnaMinimappa();
+}
+function ingrandisciMinimappa(si = !minimappa.grande){
+  minimappa.grande = si; localStorage.setItem("vela3d.grande", si ? "1" : "0");
+  const S = si ? 360 : 180;
+  minimappa.el.width = minimappa.el.height = S;
+  $("mm").classList.toggle("grande", si);
+  disegnaMinimappa();
+}
+$("minimappa").addEventListener("wheel", e => { e.preventDefault(); zoomMinimappa(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+$("mmpiu").addEventListener("click", () => zoomMinimappa(-1));
+$("mmmeno").addEventListener("click", () => zoomMinimappa(1));
+$("mmgrande").addEventListener("click", () => ingrandisciMinimappa());
 function disegnaMinimappa(){
-  const cv = minimappa.el, g = cv.getContext("2d"), S = cv.width, R = 4000, b = P.b;
+  const cv = minimappa.el, g = cv.getContext("2d"), S = cv.width, R = SCALE_MM[minimappa.z], b = P.b;
   const sc = S / (2 * R), tx = x => (x - b.x) * sc + S / 2, ty = y => (y - b.y) * sc + S / 2;
+  const tr = minimappa.traccia;
+  if (!tr.length || Math.hypot(b.x - tr[tr.length - 1].x, b.y - tr[tr.length - 1].y) > 8){
+    tr.push({ x: b.x, y: b.y });
+    if (tr.length > 1500) tr.shift();
+  }
   g.fillStyle = "#12506d"; g.fillRect(0, 0, S, S);
   g.fillStyle = "#8fb26b";
   for (const is of P.world.islands){
@@ -211,19 +248,35 @@ function disegnaMinimappa(){
     for (let i = 0; i < is.p.length; i += 2) g.lineTo(tx(is.p[i]), ty(is.p[i + 1]));
     g.fill();
   }
+  // traccia: dove sei passato
+  g.strokeStyle = "rgba(243,234,212,.55)"; g.lineWidth = 1.5; g.setLineDash([3, 3]);
+  g.beginPath(); for (const q of tr) g.lineTo(tx(q.x), ty(q.y)); g.lineTo(S / 2, S / 2); g.stroke();
+  g.setLineDash([]);
   P.world.marks.forEach((m, i) => {
     g.fillStyle = i === P.next ? "#ff6a1a" : i < P.next ? "#999" : "#f2c230";
     g.beginPath(); g.arc(tx(m.x), ty(m.y), i === P.next ? 4 : 2.5, 0, 7); g.fill();
   });
+  // dove vai: la strada di un minuto (almeno 12 pixel, se ti muovi)
+  const sp = Math.hypot(b.vx, b.vy);
+  if (sp > 0.1){
+    const L = Math.max(12, sp * 60 * sc);
+    g.strokeStyle = "#7fc47a"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(S / 2, S / 2); g.lineTo(S / 2 + b.vx / sp * L, S / 2 + b.vy / sp * L); g.stroke();
+  }
   // il vento: freccia in alto a destra che soffia dove soffia
   const w = ventoQui(P), wa = w.from + Math.PI, wx = S - 22, wy = 22;
-  g.strokeStyle = "#f3ead4"; g.lineWidth = 2; g.beginPath();
+  g.strokeStyle = "#9fd0ff"; g.lineWidth = 2; g.beginPath();
   g.moveTo(wx - Math.sin(wa) * 12, wy + Math.cos(wa) * 12); g.lineTo(wx + Math.sin(wa) * 12, wy - Math.cos(wa) * 12); g.stroke();
-  g.beginPath(); g.arc(wx + Math.sin(wa) * 12, wy - Math.cos(wa) * 12, 3, 0, 7); g.fillStyle = "#f3ead4"; g.fill();
+  g.beginPath(); g.arc(wx + Math.sin(wa) * 12, wy - Math.cos(wa) * 12, 3, 0, 7); g.fillStyle = "#9fd0ff"; g.fill();
   // la barca
   g.save(); g.translate(S / 2, S / 2); g.rotate(b.h);
   g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, -7); g.lineTo(4, 5); g.lineTo(-4, 5); g.fill();
   g.restore();
+  // scala: un quarto del lato, in metri o miglia vere (la carta è 1:6)
+  const m = R / 2, mi = m * 6 / 1852;
+  g.fillStyle = "#f3ead4"; g.font = "10px monospace";
+  g.fillRect(8, S - 12, S / 4, 2);
+  g.fillText(mi >= 1 ? mi.toFixed(mi < 10 ? 1 : 0) + " mi" : Math.round(mi * 1852 / 10) * 10 + " m", 8, S - 16);
 }
 
 /* ─ impostazioni */
@@ -254,6 +307,8 @@ function fotogramma(ora){
   const pc = cam.getWorldPosition(new THREE.Vector3());
   cielo.position.copy(pc);
   aggiornaMare(mare, P, pc, tVis);
+  aggiornaGalleggianti(galleggianti, P, tVis);
+  aggiornaFiliVento(fili, ventoQui(P), pc, pausa ? 0 : dt);
   renderer.render(scene, cam);
   strumenti();
   if (++minimappa.n % 6 === 0) disegnaMinimappa();
@@ -273,6 +328,7 @@ function fotogramma(ora){
 
 caricaCarta("ionio");
 ridimensiona();
+ingrandisciMinimappa(minimappa.grande);
 $("caricamento").remove();
 window.VELA3D = { get P(){ return P; }, renderer, scene };     // per le prove dalla console
 requestAnimationFrame(fotogramma);

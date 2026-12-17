@@ -60,6 +60,16 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
   simulazione: golden test ferma.
 
 ### Aggiunto
+
+- Vista 3D: riferimenti per capire come ci si muove e da dove viene il
+  vento, perché anche col mare fermo dal timone si faticava. Chiazze di
+  schiuma e qualche gavitello arancione fermi sull'acqua, che passano
+  accanto allo scafo con la parallasse delle cose vere; righe chiare
+  nell'aria che volano col vento reale e dalla barca si vedono arrivare
+  col vento apparente. La carta piccola si ingrandisce (rotella, + e −,
+  M per farla grande il doppio), con la scala in miglia vere, la traccia
+  percorsa e una riga verde lunga quanto la strada di un minuto, che
+  mostra dove si va davvero, scarroccio compreso.
 - **Vista 3D: si vede che la barca si muove sull'acqua.** Anche con le
   onde allineate al vento Nicola non capiva il movimento. Il motivo: un
   mare fatto solo di onde regolari è uguale in ogni punto, e non c'è
