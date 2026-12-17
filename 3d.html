@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Vela 3D — prova dal timone</title>
 <style>
   *{box-sizing:border-box}
@@ -41,6 +41,39 @@
   #aiuto kbd{background:rgba(243,234,212,.15);padding:0 5px;border-radius:2px}
   #fps{position:absolute;bottom:6px;right:10px;font-size:10px;color:#b9ac8d}
   #caricamento{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px}
+  /* ─ comandi a dito: solo dove non c'è una tastiera (body.tocco) */
+  #tocco{display:none}
+  body.tocco #tocco{display:block}
+  canvas{touch-action:none}
+  #tocco button{position:absolute;touch-action:none;user-select:none;-webkit-user-select:none;
+    background:rgba(8,32,46,.6);border:1px solid rgba(243,234,212,.35);border-radius:50%;
+    color:#f3ead4;font-size:18px;width:58px;height:58px;padding:0}
+  #tocco button.on{background:rgba(226,102,45,.7)}
+  #tocco .piccolo{width:46px;height:46px;font-size:13px;border-radius:8px}
+  #tocco small{position:absolute;font-size:9px;color:#b9ac8d;text-transform:uppercase;letter-spacing:.06em;pointer-events:none}
+  body.tocco #imp{display:none}
+  body.tocco.impon #imp{display:flex;top:64px;left:50%;right:auto;transform:translateX(-50%);z-index:2}
+  body.tocco #aiuto .tastiera{display:none}
+  #aiuto .dito{display:none}
+  body.tocco #aiuto .dito{display:inline}
+  @media (max-width:900px), (max-height:500px){
+    .panel{font-size:10px;padding:5px 7px}
+    #strum{line-height:1.35}
+    #strum .big{font-size:22px}
+    #strum small{font-size:8px}
+    #minimappa{width:110px;height:110px}
+    #mm.grande #minimappa{width:220px;height:220px}
+    #imp{top:130px;width:170px}
+    #mm.grande ~ #imp{top:240px}
+    #quadwrap{bottom:auto;top:auto}
+    #quadwrap div{display:none}
+    #quadwrap canvas{width:76px;height:76px}
+    #vele{gap:8px;bottom:6px}
+    #barra{width:90px}
+    #aiuto{max-width:92vw;max-height:86vh;overflow:auto;font-size:11px;line-height:1.45}
+  }
+  body.tocco #quadwrap{left:50%;bottom:44px;transform:translateX(-50%);padding:3px}
+  body.tocco #quadwrap div{display:none}
 </style>
 </head>
 <body>
@@ -80,15 +113,36 @@
 <div id="aiuto" class="panel on">
   <b>Vela 3D — versione di prova</b><br>
   Sei al timone dello sloop di 11 m, oppure della deriva a una vela (menù «Barca»). Stessa fisica della carta 2D.<br><br>
-  <kbd>←</kbd> <kbd>→</kbd> o <kbd>A</kbd> <kbd>D</kbd> barra: la prua gira da quella parte. La barra resta dove la lasci; <kbd>Spazio</kbd> la centra. La barca è orziera: per andare dritti va tenuta un po' poggiata.<br>
+  <span class="dito">Col telefono: <b>◀ ▶</b> a sinistra muovono la barra (tieni premuto), «centro» la raddrizza. <b>▲ ▼</b> a destra cazzano e lascano la randa (e il fiocco, sullo sloop). In alto: vista dal timone o da fuori, vele automatiche, terzaroli, pausa, ⚙ impostazioni. Trascina col dito per guardarti intorno, tocca due volte per tornare a prua. Tocca questo riquadro per chiuderlo; meglio tenere il telefono in orizzontale.<br><br></span>
+  <span class="tastiera"><kbd>←</kbd> <kbd>→</kbd> o <kbd>A</kbd> <kbd>D</kbd> barra: la prua gira da quella parte. La barra resta dove la lasci; <kbd>Spazio</kbd> la centra. La barca è orziera: per andare dritti va tenuta un po' poggiata.<br>
   <kbd>↑</kbd> <kbd>↓</kbd> o la rotella del mouse (verso di te cazza, via da te lasca) randa: cazza / lasca &nbsp; <kbd>W</kbd> <kbd>S</kbd> fiocco: cazza / lasca (la deriva non ce l'ha). Il winch cazza più lento quando c'è vento nella vela.<br>
   <kbd>X</kbd> terzaroli &nbsp; <kbd>T</kbd> vele automatiche &nbsp; <kbd>V</kbd> vista dal timone / da fuori &nbsp; <kbd>P</kbd> pausa<br>
-  Da fuori, <kbd>Maiusc</kbd> + rotella avvicina e allontana. Trascina col mouse per guardarti intorno (in alto c'è il segnavento), doppio clic per tornare a prua.<br><br>
+  Da fuori, <kbd>Maiusc</kbd> + rotella avvicina e allontana. Trascina col mouse per guardarti intorno (in alto c'è il segnavento), doppio clic per tornare a prua.<br><br></span>
   <b>Come si legge il vento.</b> Filetti sul fiocco: il <span style="color:#e55">rosso</span> sopravvento si alza se il fiocco è troppo lascato o sei troppo all'orza, il <span style="color:#4c4">verde</span> sottovento se è troppo cazzato. Filetti arancioni sulla balumina della randa: sventolano se la randa è troppo cazzata. Sulla deriva le due coppie stanno sulla randa, vicino all'albero. Le righe bianche nell'aria volano col vento: dalla barca le vedi arrivare col vento apparente. Le chiazze di schiuma e i gavitelli arancioni sono fermi sull'acqua: guardali passare per capire come ti muovi. In basso a sinistra il quadrante: la barca dall'alto, il vento reale e quello apparente, e in arancio il settore dove non si naviga.<br><br>
   Segui le boe: la prossima è arancione, anche sulla carta piccola. Sulla carta piccola: rotella, <kbd>+</kbd> <kbd>−</kbd> per lo zoom, <kbd>M</kbd> la ingrandisce; il tratteggio è la tua traccia, la riga verde dove vai in un minuto, la freccia azzurra il vento.<br>
-  <kbd>H</kbd> chiude e riapre questo riquadro.
+  <span class="tastiera"><kbd>H</kbd> chiude e riapre questo riquadro.</span>
 </div>
 
+<div id="tocco">
+  <!-- barra a sinistra: tieni premuto, come le frecce -->
+  <small style="left:22px;bottom:142px">barra</small>
+  <button data-tieni="ArrowLeft" style="left:14px;bottom:76px">◀</button>
+  <button data-tieni="ArrowRight" style="left:88px;bottom:76px">▶</button>
+  <button data-premi="Space" class="piccolo" style="left:56px;bottom:22px">centro</button>
+  <!-- scotta della randa a destra: su cazza, giù lasca -->
+  <small style="right:22px;bottom:206px">randa</small>
+  <button data-tieni="ArrowUp" style="right:14px;bottom:142px" title="cazza">▲</button>
+  <button data-tieni="ArrowDown" style="right:14px;bottom:76px" title="lasca">▼</button>
+  <small id="tfioccol" style="right:96px;bottom:206px">fiocco</small>
+  <button id="tfioccosu" data-tieni="KeyW" style="right:88px;bottom:142px">▲</button>
+  <button id="tfioccogiu" data-tieni="KeyS" style="right:88px;bottom:76px">▼</button>
+  <!-- in alto al centro: le cose che si fanno ogni tanto -->
+  <button data-premi="KeyV" class="piccolo" style="left:calc(50% - 128px);top:8px">vista</button>
+  <button data-premi="KeyT" id="tauto" class="piccolo" style="left:calc(50% - 76px);top:8px">vele auto</button>
+  <button data-premi="KeyX" class="piccolo" style="left:calc(50% - 24px);top:8px">terza- roli</button>
+  <button data-premi="KeyP" class="piccolo" style="left:calc(50% + 28px);top:8px">pausa</button>
+  <button id="timp" class="piccolo" style="left:calc(50% + 80px);top:8px">⚙</button>
+</div>
 <div id="fps"></div>
 <script type="module" src="/src/3d/main.js"></script>
 </body>
