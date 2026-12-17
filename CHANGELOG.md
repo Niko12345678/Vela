@@ -42,6 +42,14 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
   vento, così il moto che si vede è quello della barca sull'acqua.
 
 ### Cambiato
+
+- Vista 3D sul telefono: al posto dei pulsanti ◀ ▶ ▲ ▼ ci sono gli
+  stessi comandi a dito del 2D, chiesti da Nicola: il pad del timone
+  (dove sta il pomo sta la barra, doppio tocco la raddrizza) e le
+  manopole delle scotte da girare (orario cazza, due giri per tutta la
+  corsa, anello con la fascia buona). Il riquadro d'aiuto ha un ✕ per
+  chiuderlo e un «?» per riaprirlo: col dito il tasto H non c'era, e
+  Nicola non riusciva a chiuderlo.
 - **Grafica più rifinita, senza costare di più.** Nicola ha scelto la
   strada del 2D rifinito invece di three.js, per restare semplici e per
   la lentezza già segnalata. La barca ha un'ombra sull'acqua, e anche le

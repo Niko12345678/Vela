@@ -12,6 +12,7 @@ import { nuovaPartita, avanza, ventoQui, apparente } from "./partita.js";
 import { creaCielo, creaMare, aggiornaMare, creaIsole, creaBoe, aggiornaBoe, creaScia, aggiornaScia, azzeraScia,
          NEBBIA_LONTANO } from "./scena.js";
 import { creaBarca, aggiornaBarca, sbandaGradi } from "./barca.js";
+import { montaDito } from "./dito.js";
 import { creaGalleggianti, aggiornaGalleggianti, creaFiliVento, aggiornaFiliVento } from "./riferimenti.js";
 
 const CARTE = { ionio, sporadi };
@@ -294,28 +295,20 @@ function disegnaMinimappa(){
   g.fillText(mi >= 1 ? mi.toFixed(mi < 10 ? 1 : 0) + " mi" : Math.round(mi * 1852 / 10) * 10 + " m", 8, S - 16);
 }
 
-/* ─ comandi a dito. Accesi dove non c'è una tastiera (come nel 2D). I
-   pulsanti «tieni» fanno quello che fa un tasto tenuto premuto, gli
-   altri quello che fa un tasto premuto una volta: passano dagli stessi
-   eventi della tastiera, così i comandi restano in un posto solo. */
+/* ─ comandi a dito. Accesi dove non c'è una tastiera (come nel 2D).
+   Timone e manopole delle scotte stanno in dito.js; i pulsanti in alto
+   mandano gli stessi eventi della tastiera, così quei comandi restano
+   in un posto solo. */
 const SE_TOCCO = "ontouchstart" in window || matchMedia("(pointer: coarse)").matches;
 if (SE_TOCCO){
   document.body.classList.add("tocco");
   const tasto = (tipo, code) => dispatchEvent(new KeyboardEvent(tipo, { code }));
-  for (const el of document.querySelectorAll("#tocco [data-tieni]")){
-    const code = el.dataset.tieni;
-    const giu_ = e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add("on"); tasto("keydown", code); };
-    const su = () => { if (!el.classList.contains("on")) return; el.classList.remove("on"); tasto("keyup", code); };
-    el.addEventListener("pointerdown", giu_);
-    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, su);
-    el.addEventListener("contextmenu", e => e.preventDefault());
-  }
   for (const el of document.querySelectorAll("#tocco [data-premi]"))
     el.addEventListener("pointerdown", e => {
       e.preventDefault(); tasto("keydown", el.dataset.premi); tasto("keyup", el.dataset.premi);
     });
   $("timp").addEventListener("pointerdown", e => { e.preventDefault(); document.body.classList.toggle("impon"); });
-  $("aiuto").addEventListener("click", () => $("aiuto").classList.remove("on"));
+  $("taiuto").addEventListener("pointerdown", e => { e.preventDefault(); $("aiuto").classList.toggle("on"); });
   // doppio tocco: dritto a prua (dblclick non arriva sempre dai telefoni)
   let ultimoTocco = 0;
   renderer.domElement.addEventListener("pointerdown", e => {
@@ -324,12 +317,15 @@ if (SE_TOCCO){
     ultimoTocco = e.timeStamp;
   });
 }
+const dito = SE_TOCCO ? montaDito({ P: () => P, avviso }) : null;
 function aggiornaTocco(){
-  if (!SE_TOCCO) return;
-  const j = !!P.k.SAIL_JIB;
-  for (const id of ["tfioccol", "tfioccosu", "tfioccogiu"]) $(id).style.display = j ? "" : "none";
+  if (!dito) return;
+  dito();
   $("tauto").classList.toggle("on", !!P.auto);
 }
+
+// il riquadro d'aiuto si chiude col ✕ (col dito H non c'è)
+$("chiudiaiuto").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); $("aiuto").classList.remove("on"); });
 
 /* ─ impostazioni */
 $("carta").addEventListener("change", e => caricaCarta(e.target.value));

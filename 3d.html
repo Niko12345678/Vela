@@ -45,12 +45,23 @@
   #tocco{display:none}
   body.tocco #tocco{display:block}
   canvas{touch-action:none}
-  #tocco button{position:absolute;touch-action:none;user-select:none;-webkit-user-select:none;
-    background:rgba(8,32,46,.6);border:1px solid rgba(243,234,212,.35);border-radius:50%;
-    color:#f3ead4;font-size:18px;width:58px;height:58px;padding:0}
-  #tocco button.on{background:rgba(226,102,45,.7)}
-  #tocco .piccolo{width:46px;height:46px;font-size:13px;border-radius:8px}
-  #tocco small{position:absolute;font-size:9px;color:#b9ac8d;text-transform:uppercase;letter-spacing:.06em;pointer-events:none}
+  #dtasti{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:5px}
+  #dtasti button{touch-action:none;user-select:none;-webkit-user-select:none;width:46px;height:42px;padding:0;
+    font-size:11px;line-height:1.1;background:rgba(8,32,46,.6);border:1px solid rgba(243,234,212,.35);border-radius:8px;color:#f3ead4}
+  #dtasti button.on{background:rgba(226,102,45,.7)}
+  .dpad{position:absolute;left:12px;bottom:12px;width:150px;height:72px;border-radius:36px;display:grid;place-items:center;
+    touch-action:none;user-select:none;-webkit-user-select:none;background:rgba(8,32,46,.62);border:1px solid rgba(243,234,212,.28)}
+  .dpad::before{content:"";position:absolute;width:60%;height:1px;background:rgba(243,234,212,.14)}
+  .dpad .pomo{position:absolute;width:44px;height:44px;border-radius:50%;pointer-events:none;
+    background:rgba(243,234,212,.2);border:1px solid rgba(243,234,212,.45)}
+  .dpad.attivo .pomo{background:rgba(226,102,45,.55);border-color:#e2662d}
+  .dpad span{position:absolute;bottom:3px;font-size:8px;letter-spacing:.12em;color:rgba(243,234,212,.5);pointer-events:none;text-transform:uppercase}
+  #dvele{position:absolute;right:12px;bottom:12px;display:flex;gap:10px;align-items:flex-end}
+  .mano{width:100px;height:100px;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;
+    background:rgba(8,32,46,.62);border:1px solid rgba(243,234,212,.28)}
+  .mano.attivo{border-color:#e2662d}
+  .mano canvas{position:static;width:100%;height:100%}
+  #chiudiaiuto{position:sticky;top:0;float:right;margin:-6px -8px 4px 8px;font-size:16px;padding:2px 10px}
   body.tocco #imp{display:none}
   body.tocco.impon #imp{display:flex;top:64px;left:50%;right:auto;transform:translateX(-50%);z-index:2}
   body.tocco #aiuto .tastiera{display:none}
@@ -74,6 +85,7 @@
   }
   body.tocco #quadwrap{left:50%;bottom:44px;transform:translateX(-50%);padding:3px}
   body.tocco #quadwrap div{display:none}
+  body.tocco #aiuto{top:58px;transform:translateX(-50%);max-height:calc(100vh - 66px);overflow:auto;z-index:3}
 </style>
 </head>
 <body>
@@ -111,9 +123,10 @@
 <div id="avviso"></div>
 
 <div id="aiuto" class="panel on">
+  <button id="chiudiaiuto" title="Chiudi (H)">✕</button>
   <b>Vela 3D — versione di prova</b><br>
   Sei al timone dello sloop di 11 m, oppure della deriva a una vela (menù «Barca»). Stessa fisica della carta 2D.<br><br>
-  <span class="dito">Col telefono: <b>◀ ▶</b> a sinistra muovono la barra (tieni premuto), «centro» la raddrizza. <b>▲ ▼</b> a destra cazzano e lascano la randa (e il fiocco, sullo sloop). In alto: vista dal timone o da fuori, vele automatiche, terzaroli, pausa, ⚙ impostazioni. Trascina col dito per guardarti intorno, tocca due volte per tornare a prua. Tocca questo riquadro per chiuderlo; meglio tenere il telefono in orizzontale.<br><br></span>
+  <span class="dito">Col telefono, come nel 2D: a sinistra il <b>timone</b>, dove metti il pomo sta la barra (doppio tocco per raddrizzarla). A destra le <b>manopole delle scotte</b>: girale in senso orario per cazzare, antiorario per lascare; due giri interi vanno da tutta cazzata a tutta lascata, e la fascia verde dell'anello è dove la vela porta meglio. In alto: vista dal timone o da fuori, vele automatiche, terzaroli, pausa, ⚙ impostazioni, ? questo riquadro. Trascina col dito sul mare per guardarti intorno, doppio tocco sul mare per tornare a prua. Meglio il telefono in orizzontale.<br><br></span>
   <span class="tastiera"><kbd>←</kbd> <kbd>→</kbd> o <kbd>A</kbd> <kbd>D</kbd> barra: la prua gira da quella parte. La barra resta dove la lasci; <kbd>Spazio</kbd> la centra. La barca è orziera: per andare dritti va tenuta un po' poggiata.<br>
   <kbd>↑</kbd> <kbd>↓</kbd> o la rotella del mouse (verso di te cazza, via da te lasca) randa: cazza / lasca &nbsp; <kbd>W</kbd> <kbd>S</kbd> fiocco: cazza / lasca (la deriva non ce l'ha). Il winch cazza più lento quando c'è vento nella vela.<br>
   <kbd>X</kbd> terzaroli &nbsp; <kbd>T</kbd> vele automatiche &nbsp; <kbd>V</kbd> vista dal timone / da fuori &nbsp; <kbd>P</kbd> pausa<br>
@@ -124,24 +137,23 @@
 </div>
 
 <div id="tocco">
-  <!-- barra a sinistra: tieni premuto, come le frecce -->
-  <small style="left:22px;bottom:142px">barra</small>
-  <button data-tieni="ArrowLeft" style="left:14px;bottom:76px">◀</button>
-  <button data-tieni="ArrowRight" style="left:88px;bottom:76px">▶</button>
-  <button data-premi="Space" class="piccolo" style="left:56px;bottom:22px">centro</button>
-  <!-- scotta della randa a destra: su cazza, giù lasca -->
-  <small style="right:22px;bottom:206px">randa</small>
-  <button data-tieni="ArrowUp" style="right:14px;bottom:142px" title="cazza">▲</button>
-  <button data-tieni="ArrowDown" style="right:14px;bottom:76px" title="lasca">▼</button>
-  <small id="tfioccol" style="right:96px;bottom:206px">fiocco</small>
-  <button id="tfioccosu" data-tieni="KeyW" style="right:88px;bottom:142px">▲</button>
-  <button id="tfioccogiu" data-tieni="KeyS" style="right:88px;bottom:76px">▼</button>
+  <!-- timone a sinistra, manopole delle scotte a destra: come nel 2D -->
+  <div id="dtimone" class="dpad" title="Timone: dove metti il pomo sta la barra. Doppio tocco: barra dritta">
+    <div class="pomo"></div><span>↔ timone</span>
+  </div>
+  <div id="dvele">
+    <div class="mano" id="dranda" title="Randa: gira in senso orario per cazzare"><canvas></canvas></div>
+    <div class="mano" id="dfiocco" title="Fiocco: gira in senso orario per cazzare"><canvas></canvas></div>
+  </div>
   <!-- in alto al centro: le cose che si fanno ogni tanto -->
-  <button data-premi="KeyV" class="piccolo" style="left:calc(50% - 128px);top:8px">vista</button>
-  <button data-premi="KeyT" id="tauto" class="piccolo" style="left:calc(50% - 76px);top:8px">vele auto</button>
-  <button data-premi="KeyX" class="piccolo" style="left:calc(50% - 24px);top:8px">terza- roli</button>
-  <button data-premi="KeyP" class="piccolo" style="left:calc(50% + 28px);top:8px">pausa</button>
-  <button id="timp" class="piccolo" style="left:calc(50% + 80px);top:8px">⚙</button>
+  <div id="dtasti">
+    <button data-premi="KeyV" class="piccolo">vista</button>
+    <button data-premi="KeyT" id="tauto" class="piccolo">vele auto</button>
+    <button data-premi="KeyX" class="piccolo">terza- roli</button>
+    <button data-premi="KeyP" class="piccolo">pausa</button>
+    <button id="timp" class="piccolo">⚙</button>
+    <button id="taiuto" class="piccolo">?</button>
+  </div>
 </div>
 <div id="fps"></div>
 <script type="module" src="/src/3d/main.js"></script>
