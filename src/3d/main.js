@@ -94,6 +94,7 @@ function leggiComandi(){
   inp.randa = (giu.has("ArrowUp") ? 1 : 0) - (giu.has("ArrowDown") ? 1 : 0);
   inp.fiocco = (giu.has("KeyW") ? 1 : 0) - (giu.has("KeyS") ? 1 : 0);
   inp.centra = giu.has("Space");
+  if (!inp.randa && rotella) inp.randa = Math.sign(rotella);
 }
 let pausa = false;
 addEventListener("keydown", e => {
@@ -127,9 +128,23 @@ renderer.domElement.addEventListener("pointermove", e => {
 });
 renderer.domElement.addEventListener("pointerup", () => trascina = null);
 renderer.domElement.addEventListener("dblclick", () => { sguardo.yaw = 0; sguardo.pitch = vista === "timone" ? B.R.M.guarda : 0; });
+/* ─ rotella: la scotta della randa. Rotella verso di te = cazza (tiri la
+   scotta), via da te = lasca, 3° a scatto. Lo scatto non sposta la vela
+   di colpo: si accumula e la scotta corre alla velocità di sempre (il
+   winch cazza piano se c'è vento nella vela). Con Maiusc, da fuori, la
+   rotella allontana e avvicina la telecamera. Sopra la carta piccola la
+   rotella resta lo zoom della carta. */
+let rotella = 0;                                   // radianti ancora da cazzare (+) o lascare (−)
 renderer.domElement.addEventListener("wheel", e => {
-  if (vista === "fuori") sguardo.dist = Math.max(14, Math.min(160, sguardo.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
-}, { passive: true });
+  e.preventDefault();
+  if (e.shiftKey && vista === "fuori"){
+    sguardo.dist = Math.max(14, Math.min(160, sguardo.dist * ((e.deltaY || e.deltaX) > 0 ? 1.1 : 0.9)));
+    return;
+  }
+  if (P.auto){ P.auto = false; avviso("Vele a mano"); }
+  const scatti = Math.sign(e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 100));
+  rotella = Math.max(-40 * D2R, Math.min(40 * D2R, rotella + scatti * 3 * D2R));
+}, { passive: false });
 
 function aggiornaCamera(){
   if (vista === "timone"){
@@ -298,7 +313,16 @@ let ultimo = performance.now(), tVis = 0, fps = 0, fpsN = 0, fpsT = 0, lenti = 0
 function fotogramma(ora){
   const dt = Math.min((ora - ultimo) / 1000, 0.1); ultimo = ora;
   leggiComandi();
-  if (!pausa) avanza(P, inp, dt);
+  if (!pausa){
+    const prima = P.b.trim, passi = P.passi;
+    avanza(P, inp, dt);
+    // quanto della rotella è stato fatto (cazzare stringe il boma: trim
+    // cala). Se la scotta è già a fondo corsa non si muove: si lascia stare.
+    if (rotella && P.passi > passi){
+      const fatto = prima - P.b.trim, resta = rotella - fatto;
+      rotella = fatto !== 0 && Math.sign(resta) === Math.sign(rotella) ? resta : 0;
+    }
+  }
   tVis += dt;
   aggiornaBarca(B, P, tVis);
   aggiornaBoe(boe, P, tVis);

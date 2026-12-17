@@ -29,11 +29,14 @@ export const sbandaGradi = h => Math.sign(h) * 40 * Math.pow(Math.abs(h), 0.6);
 export const MODELLI = {
   crociera11: { lung: 10.6, baglio: 1.85, bordo: 1.0, cav: 0.35, fondo: 0.5,
     alberoU: 0.4, alberoH: 15.6, bomaSu: 1.75, bomaL: 4.6, fiocco: true,
-    tuga: true, aperta: false, battagliola: true, barraL: 1.4,
+    tuga: true, aperta: false, battagliola: true, barraL: 1.4, roach: 0,
     occhio: { u: 0.9, su: 1.15, lato: 1.15 }, campo: 72, guarda: 0, filetti: [0.25, 0.5, 0.75] },
   deriva: { lung: 4.5, baglio: 0.82, bordo: 0.42, cav: 0.12, fondo: 0.2,
     alberoU: 0.2, alberoH: 6.0, bomaSu: 0.8, bomaL: 2.9, fiocco: false,
     tuga: false, aperta: true, battagliola: false, barraL: 1.2,
+    // scafo blu con l'interno chiaro, randa con allunamento e stecche,
+    // scotta e vang in vista, pala del timone: così sembra una deriva
+    roach: 0.38, colori: { fuori: "#24507a", dentro: "#ece4cf", riga: "#f4efe2" }, vang: true, scottaPoppa: true,
     // seduto sul bordo vicino alla poppa, con la barra davanti e in basso
     // e i filetti in alto davanti. Nicola vuole vederli insieme: posto,
     // campo (90° in verticale), sguardo e altezza dei filetti sono
@@ -78,6 +81,7 @@ function creaScafo(M, F){
   const c = pos.length / 3, ul = N * (K + 1);
   pos.push(0, F.ponte(1) * 0.6 + F.fondo(1) * 0.4, F.z(1));
   for (let j = 0; j < K; j++) idx.push(c, ul + j + 1, ul + j);
+  idx.push(c, ul, ul + K);                  // e la parte alta, fra i due trincarini
   for (let i = 0; i < N; i++){ const a = 2 * i; didx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
 
   const g = new THREE.BufferGeometry();
@@ -87,7 +91,36 @@ function creaScafo(M, F){
   gd.setAttribute("position", new THREE.Float32BufferAttribute(dpos, 3));
   gd.setIndex(didx); gd.computeVertexNormals();
   const gruppo = new THREE.Group();
-  gruppo.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: M.aperta ? "#e9e2cf" : "#f4f1ea", side: THREE.DoubleSide })));
+  if (M.colori){
+    // fuori colorato, dentro chiaro: un secondo guscio poco più stretto e
+    // più alto sul fondo fa l'interno. Da fuori lo copre il primo, da
+    // dentro si vede lui.
+    gruppo.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: M.colori.fuori, side: THREE.DoubleSide })));
+    const gi = g.clone(), pi = gi.attributes.position;
+    for (let q = 0; q < pi.count; q++){
+      const u = Math.min(1, Math.max(0, (pi.getZ(q) - F.z(0)) / M.lung));
+      const yt = F.ponte(u);
+      pi.setX(q, pi.getX(q) * 0.95);
+      pi.setY(q, yt - (yt - pi.getY(q)) * 0.93 - 0.005);
+      pi.setZ(q, pi.getZ(q) + (u > 0.97 ? -0.03 : 0));
+    }
+    gi.computeVertexNormals();
+    gruppo.add(new THREE.Mesh(gi, new THREE.MeshLambertMaterial({ color: M.colori.dentro, side: THREE.DoubleSide })));
+    // riga chiara sotto il bordo, lungo tutta la barca
+    const rp = [], ri = [];
+    for (let i = 0; i <= N; i++){
+      const u = i / N, z = F.z(u), hb = F.baglio(u) * 1.004, yt = F.ponte(u);
+      for (const s of [-1, 1]) rp.push(s * hb, yt - 0.02, z, s * hb * 0.995, yt - 0.075, z);
+    }
+    for (let i = 0; i < N; i++) for (const o of [0, 2]){
+      const a = i * 4 + o, b = a + 4;
+      ri.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+    const gr = new THREE.BufferGeometry();
+    gr.setAttribute("position", new THREE.Float32BufferAttribute(rp, 3)); gr.setIndex(ri); gr.computeVertexNormals();
+    gruppo.add(new THREE.Mesh(gr, new THREE.MeshLambertMaterial({ color: M.colori.riga, side: THREE.DoubleSide })));
+  } else
+    gruppo.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: M.aperta ? "#e9e2cf" : "#f4f1ea", side: THREE.DoubleSide })));
   gruppo.add(new THREE.Mesh(gd, new THREE.MeshLambertMaterial({ color: M.aperta ? "#c7b48f" : "#b48a5a", side: THREE.DoubleSide })));
   const box = (w, h, l, colore, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), new THREE.MeshLambertMaterial({ color: colore }));
@@ -121,10 +154,33 @@ function creaVela(colore, NU = 10, NV = 12){
       idx.push(a, b, a + 1, a + 1, b, b + 1);
     }
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: colore, side: THREE.DoubleSide }));
+  const uv = new Float32Array(n * 2);
+  for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++){ const q = j * (NU + 1) + i; uv[2 * q] = i / NU; uv[2 * q + 1] = j / NV; }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: colore, side: THREE.DoubleSide, map: tela() }));
   m.userData = { NU, NV };
   m.frustumCulled = false;
   return m;
+}
+/* La tela: ferzi (le cuciture fra i teli) e, sulla randa con
+   allunamento, le tasche delle stecche. Disegnata una volta su un canvas;
+   u va lungo la corda (0 inferitura, 1 balumina), v in altezza. */
+let _tela = null;
+function tela(){
+  if (_tela) return _tela;
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas"); c.width = 256; c.height = 512;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 512);
+  g.strokeStyle = "rgba(120,110,90,.35)"; g.lineWidth = 2;
+  for (let k = 1; k < 9; k++){ const y = 512 - k * 57; g.beginPath(); g.moveTo(0, y + 14); g.lineTo(256, y - 14); g.stroke(); }
+  g.fillStyle = "rgba(90,80,60,.45)";
+  for (const v of [0.22, 0.45, 0.68, 0.86]) g.fillRect(256 * 0.62, 512 * (1 - v) - 3, 256 * 0.38, 6);
+  g.strokeStyle = "rgba(90,80,60,.5)"; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(3, 0); g.lineTo(3, 512); g.stroke();        // gratile d'inferitura
+  _tela = new THREE.CanvasTexture(c);
+  _tela.colorSpace = THREE.SRGBColorSpace;
+  return _tela;
 }
 function riscriviVela(m, forma){
   const { NU, NV } = m.userData, a = m.geometry.attributes.position, o = new THREE.Vector3();
@@ -192,6 +248,11 @@ export function creaBarca(id){
   const randa = creaVela(M.fiocco ? "#f7f5ef" : "#fbf3e2");
   boma.add(randa);
   scafo.add(boma);
+  // scotta (dalla varea del boma al centro dello specchio) e vang (dal
+  // boma al piede d'albero): due righe che si riscrivono a ogni fotogramma
+  const cime = segmenti(2, "#444");
+  cime.visible = !!(M.vang || M.scottaPoppa);
+  scafo.add(cime);
 
   const fiocco = creaVela("#f1efe8");
   fiocco.visible = M.fiocco;
@@ -204,6 +265,16 @@ export function creaBarca(id){
                                  new THREE.MeshLambertMaterial({ color: "#7a5230" }));
   bastone.position.z = -M.barraL / 2;
   barra.add(bastone);
+  if (M.aperta){
+    // pala del timone appesa allo specchio: gira con la barra
+    const pala = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.0, 0.28),
+                                new THREE.MeshLambertMaterial({ color: "#e8e2d2" }));
+    pala.position.set(0, -0.45, 0.16);
+    const testaT = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.25, 0.18),
+                                  new THREE.MeshLambertMaterial({ color: "#7a5230" }));
+    testaT.position.set(0, -0.05, 0.08);
+    barra.add(pala, testaT);
+  }
   if (M.prolunga){
     // prolunga della barra: sulla deriva si governa seduti sul bordo, e
     // la prolunga sale dalla punta della barra verso la mano
@@ -240,7 +311,7 @@ export function creaBarca(id){
   testa.position.set(0, F.ponte(M.occhio.u) + M.occhio.su, F.z(M.occhio.u));
   scafo.add(testa);
 
-  return { barca, scafo, boma, randa, fiocco, barra, segnavento, filSopra, filSotto, filBal, testa, R };
+  return { barca, scafo, boma, randa, fiocco, barra, segnavento, filSopra, filSotto, filBal, testa, cime, R };
 }
 
 /* Stato di una vela dai nomi della fisica (`trimState`). */
@@ -297,8 +368,10 @@ export function aggiornaBarca(B, P, t){
   const pancia = 0.11 * Math.sqrt(Math.max(0, 1 - b.luff));
   const sbatte = b.luff * (M.alberoH > 10 ? 0.35 : 0.18);
   const bl = M.bomaL;
+  // l'allunamento: la balumina si gonfia in fuori a metà altezza
+  const cordaR = v => (bl - 0.15) * (1 - v) + 0.18 * v + (M.roach || 0) * Math.sin(Math.PI * Math.pow(v, 0.8));
   const formaRanda = (u, v, o) => {
-    const corda = (bl - 0.15) * (1 - v) + 0.18 * v;
+    const corda = cordaR(v);
     const c = Math.sin(Math.PI * Math.pow(u, 0.8));
     let x = lato * (pancia * corda * c + 0.12 * v * u * corda);              // pancia e svergolamento
     x += sbatte * Math.sin(9 * u - 13 * t + 3 * v) * Math.sin(Math.PI * u) * (0.4 + v);
@@ -309,7 +382,7 @@ export function aggiornaBarca(B, P, t){
   {
     const a = B.filBal.geometry.attributes.position, L = M.alberoH > 10 ? 0.35 : 0.22;
     [0.3, 0.6, 0.85].forEach((v, i) => {
-      const corda = (bl - 0.15) * (1 - v) + 0.18 * v;
+      const corda = cordaR(v);
       const y = 0.05 + v * H, z = -corda;
       const st = stalla(b.stM);
       const ang = st ? 1.2 + 0.7 * Math.sin(t * 23 + i * 2) : 0.1 * Math.sin(t * 17 + i);
@@ -317,6 +390,16 @@ export function aggiornaBarca(B, P, t){
       a.setXYZ(2 * i + 1, lato * L * Math.sin(ang), y - L * Math.sin(ang * 0.5) * (st ? 1 : 0),
                z - L * Math.cos(ang));
     });
+    a.needsUpdate = true;
+  }
+
+  if (B.cime.visible){
+    const a = B.cime.geometry.attributes.position, by = B.R.bomaY, bz = B.R.alberoZ;
+    const sul = d => [d * Math.sin(b.boomDraw), by, bz - d * Math.cos(b.boomDraw)];   // punto del boma a d dall'albero
+    const p = sul(bl - 0.1), poppa = [0, B.R.F.ponte(1) + 0.05, B.R.F.z(1) - 0.05];
+    const q = sul(0.55);
+    a.setXYZ(0, p[0], p[1], p[2]); a.setXYZ(1, ...poppa);
+    a.setXYZ(2, q[0], q[1] - 0.02, q[2]); a.setXYZ(3, 0, B.R.piede + 0.08, bz - 0.05);
     a.needsUpdate = true;
   }
 

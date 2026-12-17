@@ -297,8 +297,8 @@ export function aggiornaScia(scia, P, lung, baglio){
     const a = pt[Math.min(i, pt.length - 1)] || { x, y, s: 0 };
     const q = pt[Math.min(i + 1, pt.length - 1)] || a;
     let dx = a.x - q.x, dy = a.y - q.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
-    const t = i / SCIA_N, w = baglio * 0.45 + i * 0.09;          // si apre man mano
-    const vis = i < pt.length - 1 ? 0.6 * a.s * (1 - t) ** 1.5 : 0;
+    const t = i / SCIA_N, w = baglio * 0.45 + i * 0.05;          // si apre man mano
+    const vis = i < pt.length - 1 ? 0.4 * a.s * (1 - t) ** 1.5 : 0;
     pos.setXYZ(2 * i, a.x - dy * w, 0.04, a.y + dx * w);
     pos.setXYZ(2 * i + 1, a.x + dy * w, 0.04, a.y - dx * w);
     al.setX(2 * i, vis); al.setX(2 * i + 1, vis);

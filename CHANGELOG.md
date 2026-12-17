@@ -61,6 +61,19 @@ Quando questo file supera le 50 righe, sposta le voci più vecchie in
 
 ### Aggiunto
 
+- Vista 3D: la scotta della randa si regola anche con la rotella del
+  mouse (verso di sé cazza, via da sé lasca, 3° a scatto), come chiesto
+  da Nicola. Lo scatto si accumula e la scotta corre alla velocità solita,
+  così il winch resta lento sotto carico. Da fuori lo zoom della
+  telecamera passa a Maiusc + rotella; sopra la carta piccola la rotella
+  resta il suo zoom.
+- Vista 3D, deriva: aveva un'aria strana (scafo tutto crema, vela a
+  triangolo piatto, niente timone). Ora scafo blu con l'interno chiaro e
+  una riga sotto il bordo, specchio di poppa chiuso, pala del timone che
+  gira con la barra, randa con allunamento, ferzi e stecche, scotta e
+  vang in vista. La scia è più leggera e stretta: da fuori sembrava un
+  nastro grigio.
+
 - Vista 3D: riferimenti per capire come ci si muove e da dove viene il
   vento, perché anche col mare fermo dal timone si faticava. Chiazze di
   schiuma e qualche gavitello arancione fermi sull'acqua, che passano
